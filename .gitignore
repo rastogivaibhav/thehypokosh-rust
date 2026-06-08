@@ -1,0 +1,12 @@
+target/
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Rust profiling and backup artifacts
+*.profraw
+*.profdata
+*.rs.bk
