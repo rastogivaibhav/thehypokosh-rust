@@ -1,0 +1,20 @@
+services:
+  memory-lab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: thehypokosh-memory-lab:local
+    volumes:
+      - ./data:/workspace/data:ro
+      - ./memory:/memory
+      - ./reports:/reports
+    command:
+      - benchmark
+      - --input
+      - data/sample_memory.csv
+      - --queries
+      - data/sample_queries.json
+      - --memory
+      - /memory
+      - --reports
+      - /reports

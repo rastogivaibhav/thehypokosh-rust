@@ -1,0 +1,10 @@
+target/
+dist/
+dist-*/
+memory/
+reports/
+.git/
+.github/
+*.profraw
+*.profdata
+*.rs.bk

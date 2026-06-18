@@ -12,9 +12,13 @@ $crateLock = Join-Path $repoRoot 'Cargo.lock'
 $readme = Join-Path $repoRoot 'README.md'
 $license = Join-Path $repoRoot 'LICENSE'
 $docsDir = Join-Path $repoRoot 'docs'
+$dataDir = Join-Path $repoRoot 'data'
 $examplesDir = Join-Path $repoRoot 'examples'
 $srcDir = Join-Path $repoRoot 'src'
 $testsDir = Join-Path $repoRoot 'tests'
+$dockerfile = Join-Path $repoRoot 'Dockerfile'
+$dockerCompose = Join-Path $repoRoot 'docker-compose.yml'
+$dockerIgnore = Join-Path $repoRoot '.dockerignore'
 
 if (-not (Test-Path $crateToml)) { throw 'Cargo.toml not found.' }
 if (-not (Test-Path $crateLock)) { throw 'Cargo.lock not found.' }
@@ -40,10 +44,16 @@ Copy-Item $crateToml (Join-Path $stagingRoot 'Cargo.toml')
 Copy-Item $crateLock (Join-Path $stagingRoot 'Cargo.lock')
 Copy-Item $readme (Join-Path $stagingRoot 'README.md')
 Copy-Item $license (Join-Path $stagingRoot 'LICENSE')
+if (Test-Path $dockerfile) { Copy-Item $dockerfile (Join-Path $stagingRoot 'Dockerfile') }
+if (Test-Path $dockerCompose) { Copy-Item $dockerCompose (Join-Path $stagingRoot 'docker-compose.yml') }
+if (Test-Path $dockerIgnore) { Copy-Item $dockerIgnore (Join-Path $stagingRoot '.dockerignore') }
 Get-ChildItem -Path $repoRoot -File -Filter '*.md' |
     Where-Object { $_.Name -ne 'README.md' } |
     ForEach-Object { Copy-Item $_.FullName (Join-Path $stagingRoot $_.Name) }
 Copy-Item $docsDir -Destination (Join-Path $stagingRoot 'docs') -Recurse -Force
+if (Test-Path $dataDir) {
+    Copy-Item $dataDir -Destination (Join-Path $stagingRoot 'data') -Recurse -Force
+}
 if (Test-Path $examplesDir) {
     Copy-Item $examplesDir -Destination (Join-Path $stagingRoot 'examples') -Recurse -Force
 }

@@ -88,6 +88,18 @@ and implemented by [scripts/package-release.ps1](scripts/package-release.ps1).
 The release gate is documented in [docs/GA_READINESS.md](docs/GA_READINESS.md)
 and automated in GitHub Actions.
 
+## Docker Memory Lab
+
+The Docker memory lab provides a reproducible ingest/query/report harness for
+practical usage testing:
+
+```bash
+docker compose run --rm memory-lab
+```
+
+It writes persisted memory to `memory/` and benchmark reports to `reports/`.
+See [docs/DOCKER_MEMORY_LAB.md](docs/DOCKER_MEMORY_LAB.md).
+
 ## Release Discipline
 
 - Format with `cargo fmt -- --check`.

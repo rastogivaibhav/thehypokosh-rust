@@ -8,6 +8,8 @@ fn distribution_docs_exist() {
     let lower = text.to_lowercase();
     assert!(lower.contains("release bundle"));
     assert!(text.contains("checksums.sha256"));
+    assert!(text.contains("Dockerfile"));
+    assert!(text.contains("data/"));
     assert!(text.contains("examples/"));
     assert!(text.contains("-Sign"));
     assert!(text.contains(".zip.asc"));
@@ -19,6 +21,9 @@ fn release_packaging_script_exists() {
     assert!(script.contains("package-manifest.json"));
     assert!(script.contains("checksums.sha256"));
     assert!(script.contains("checksum_scope"));
+    assert!(script.contains("Dockerfile"));
+    assert!(script.contains("docker-compose.yml"));
+    assert!(script.contains("data"));
     assert!(script.contains("examples"));
     assert!(script.contains("root = \"$packageName-$version\""));
     assert!(script.contains("Remove-Item -LiteralPath $stagingRoot"));

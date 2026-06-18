@@ -2,6 +2,8 @@ target/
 dist/
 dist-test/
 dist-*/
+memory/
+reports/
 
 # Local editor and OS files
 .DS_Store

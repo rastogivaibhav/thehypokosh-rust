@@ -1,0 +1,8 @@
+id,content,documented_at,valid_from,valid_until,confidence,source,edge_from,edge_type,edge_confidence
+petition,petition filed alleging delay in public benefits,2025-01-10,2025-01-10,,0.95,Receipt,,,
+hearing,court heard arguments on administrative delay,2025-02-20,2025-02-20,,0.90,Receipt,petition,Enables,0.85
+order,court ordered agency to decide benefits claim within four weeks,2025-03-15,2025-03-15,,0.92,Receipt,hearing,Causes,0.80
+contract_30,contract clause requires delivery within 30 days,2025-06-01,2025-06-01,,0.90,Receipt,,,
+contract_90,later amendment allows delivery within 90 days,2025-06-01,2025-06-01,,0.88,Receipt,contract_30,Contradicts,0.75
+orbit,moon follows a curved path around earth,2025-07-01,2025-07-01,,0.80,User,,,
+falling,apples fall toward earth under gravity,2025-07-01,2025-07-01,,0.85,User,orbit,StructurallySimilar,0.60

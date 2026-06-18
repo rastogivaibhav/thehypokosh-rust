@@ -89,3 +89,28 @@ jobs:
 
       - name: Dependency policy
         run: cargo deny check
+
+  docker-memory-lab:
+    name: Docker Memory Lab
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build memory lab image
+        run: docker build -t thehypokosh-memory-lab:ci .
+
+      - name: Run memory lab benchmark
+        run: |
+          mkdir -p memory reports
+          docker run --rm \
+            -v "$PWD/memory:/memory" \
+            -v "$PWD/reports:/reports" \
+            thehypokosh-memory-lab:ci
+
+      - name: Verify memory lab report
+        run: |
+          test -f reports/memory-lab-report.json
+          test -f reports/memory-lab-report.md
+          grep -q '"schema": "thehypokosh.memory_lab.v1"' reports/memory-lab-report.json

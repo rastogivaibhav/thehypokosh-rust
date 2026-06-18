@@ -9,6 +9,9 @@ verifiable source bundle plus a packaged zip archive.
 - `Cargo.lock`
 - `README.md`
 - `LICENSE`
+- `Dockerfile`
+- `docker-compose.yml`
+- `data/`
 - `src/`
 - `examples/`
 - `tests/`
