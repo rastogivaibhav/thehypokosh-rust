@@ -1,13 +1,14 @@
 use chrono::{DateTime, Utc};
 use std::collections::{HashMap, VecDeque};
 
-use crate::model::{CausalEdge, FactId, TemporalFact};
+use crate::model::{CausalEdge, EdgeOrigin, FactId, TemporalFact};
 use crate::storage::CausalDAG;
 use crate::retrieval::RetrievalCandidate;
 
 #[derive(Debug, Clone)]
 pub struct ReasoningPath {
     pub edges: Vec<CausalEdge>,
+    pub origins: Vec<EdgeOrigin>,
     pub confidence_product: f64,
     pub temporal_consistency: f64,
 }
@@ -41,10 +42,32 @@ impl FiberBundle {
         }
         bundle
     }
+
+    pub fn path_count(&self) -> usize {
+        self.fibers.values().map(|f| f.paths.len()).sum()
+    }
+
+    pub fn dominant_path_mass(&self) -> f64 {
+        let total_paths = self.path_count().max(1) as f64;
+        let max_paths = self.fibers.values().map(|f| f.paths.len()).max().unwrap_or(0) as f64;
+        max_paths / total_paths
+    }
+
+    pub fn path_diversity(&self) -> f64 {
+        let fiber_count = self.fibers.len().max(1) as f64;
+        let avg_paths = self.path_count() as f64 / fiber_count;
+        (avg_paths / 3.0).min(1.0)
+    }
+
+    pub fn contradiction_visibility(&self) -> f64 {
+        let total = self.fibers.values().map(|f| f.paths.len()).sum::<usize>().max(1) as f64;
+        let observed = self.fibers.values().flat_map(|f| &f.paths).filter(|p| p.origins.iter().any(|o| matches!(o, EdgeOrigin::Observed))).count() as f64;
+        observed / total
+    }
 }
 
 fn enumerate_paths(dag: &CausalDAG, from: &str, to: &str, at: DateTime<Utc>, max_depth: usize) -> Vec<ReasoningPath> {
-    if from == to { return vec![ReasoningPath { edges: vec![], confidence_product: 1.0, temporal_consistency: 1.0 }]; }
+    if from == to { return vec![ReasoningPath { edges: vec![], origins: vec![], confidence_product: 1.0, temporal_consistency: 1.0 }]; }
     let mut out = Vec::new();
     let mut q = VecDeque::new();
     q.push_back((from.to_string(), Vec::<CausalEdge>::new()));
@@ -57,7 +80,8 @@ fn enumerate_paths(dag: &CausalDAG, from: &str, to: &str, at: DateTime<Utc>, max
             if e.target_id == to {
                 let confidence_product = next.iter().map(|x| x.confidence).product();
                 let temporal_consistency = next.iter().filter(|x| x.is_valid_at(at)).count() as f64 / next.len().max(1) as f64;
-                out.push(ReasoningPath { edges: next, confidence_product, temporal_consistency });
+                let origins = next.iter().map(|x| x.origin.clone()).collect();
+                out.push(ReasoningPath { edges: next, origins, confidence_product, temporal_consistency });
             } else {
                 q.push_back((e.target_id.clone(), next));
             }

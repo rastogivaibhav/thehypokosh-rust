@@ -1,4 +1,4 @@
-use crate::model::{CausalEdge, EdgeType, TemporalFact};
+use crate::model::{CausalEdge, EdgeOrigin, EdgeType, TemporalFact};
 
 #[derive(Debug, Clone)]
 pub struct AnalogyCandidate {
@@ -32,6 +32,6 @@ impl AnalogyEngine {
     }
 
     pub fn to_edge(candidate: AnalogyCandidate, established_by: String, now: chrono::DateTime<chrono::Utc>) -> CausalEdge {
-        CausalEdge { id: uuid::Uuid::new_v4().to_string(), source_id: candidate.source_id, target_id: candidate.target_id, edge_type: candidate.edge_type, confidence: candidate.score, valid_from: now, valid_until: None, established_by }
+        CausalEdge { id: uuid::Uuid::new_v4().to_string(), source_id: candidate.source_id, target_id: candidate.target_id, edge_type: candidate.edge_type, origin: EdgeOrigin::Discovered, confidence: candidate.score, valid_from: now, valid_until: None, established_by }
     }
 }

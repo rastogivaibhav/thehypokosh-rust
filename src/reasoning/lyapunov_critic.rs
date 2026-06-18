@@ -47,8 +47,7 @@ impl LyapunovCritic {
         let n = fibers.len().max(1) as f64;
         let temporal = fibers.iter().flat_map(|f| &f.paths).map(|p| p.temporal_consistency).sum::<f64>() / fibers.iter().map(|f| f.paths.len()).sum::<usize>().max(1) as f64;
         let degeneracy = fibers.iter().filter(|f| f.degeneracy >= 2).count() as f64 / n;
-        let path_count = fibers.iter().map(|f| f.paths.len()).sum::<usize>() as f64;
-        let path_diversity = (path_count / (n * 3.0)).min(1.0);
+        let path_diversity = bundle.path_diversity();
         let ids: Vec<_> = fibers.iter().map(|f| f.fact.id.clone()).collect();
         let mut contradictions = 0.0;
         let mut implicated = Vec::new();
@@ -59,8 +58,9 @@ impl LyapunovCritic {
         }}
         let possible_pairs = ((ids.len() * ids.len().saturating_sub(1)) / 2).max(1) as f64;
         let contradiction_score = contradictions / possible_pairs;
+        let dominant_paths = fibers.iter().filter(|f| f.degeneracy <= 1 && f.max_confidence > 0.7).count() as f64 / n;
         // High when one path dominates and alternatives are absent.
-        let pattern_lock_score = fibers.iter().filter(|f| f.degeneracy <= 1 && f.max_confidence > 0.7).count() as f64 / n;
+        let pattern_lock_score = dominant_paths;
 
         let d = StabilityDimensions { temporal_consistency: temporal, contradiction_score, path_diversity, degeneracy, pattern_lock_score };
         let score = self.weights.temporal * d.temporal_consistency

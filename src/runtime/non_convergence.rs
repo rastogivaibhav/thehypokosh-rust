@@ -53,4 +53,13 @@ impl NonConvergenceGuard {
         }
         ConvergenceVerdict::AllowAnswer
     }
+
+    pub fn explain(&self, stability: &StabilityResult, max_confidence: f64) -> String {
+        match self.evaluate(stability, max_confidence) {
+            ConvergenceVerdict::AllowAnswer => "bundle is stable enough to answer".into(),
+            ConvergenceVerdict::PreserveAlternatives => "bundle is too narrow; preserve alternatives".into(),
+            ConvergenceVerdict::ForceCuriosityEscape => "high confidence with low diversity; force curiosity escape".into(),
+            ConvergenceVerdict::RequireExternalEvidence => "active contradiction requires external evidence".into(),
+        }
+    }
 }

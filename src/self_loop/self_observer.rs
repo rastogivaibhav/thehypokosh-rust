@@ -9,6 +9,7 @@ pub struct ObservationStep {
     pub path_count: usize,
     pub max_confidence: f64,
     pub edge_types_seen: Vec<String>,
+    pub edge_origins_seen: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,14 +33,18 @@ impl SelfObserver {
         for fiber in bundle.fibers.values() {
             facts_accessed.push(fiber.fact.id.clone());
             let mut edge_types = Vec::new();
+            let mut edge_origins = Vec::new();
             for path in &fiber.paths {
                 for edge in &path.edges {
                     edge_types.push(format!("{:?}", edge.edge_type));
+                    edge_origins.push(format!("{:?}", edge.origin));
                 }
             }
             edge_types.sort();
             edge_types.dedup();
-            steps.push(ObservationStep { fact_id: fiber.fact.id.clone(), path_count: fiber.paths.len(), max_confidence: fiber.max_confidence, edge_types_seen: edge_types });
+            edge_origins.sort();
+            edge_origins.dedup();
+            steps.push(ObservationStep { fact_id: fiber.fact.id.clone(), path_count: fiber.paths.len(), max_confidence: fiber.max_confidence, edge_types_seen: edge_types, edge_origins_seen: edge_origins });
         }
         facts_accessed.sort();
         facts_accessed.dedup();

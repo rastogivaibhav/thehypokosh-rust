@@ -29,7 +29,7 @@ pub struct TemporalFact {
 
 impl TemporalFact {
     pub fn is_valid_at(&self, t: DateTime<Utc>) -> bool {
-        self.valid_from <= t && self.valid_until.map(|u| t <= u).unwrap_or(true)
+        self.valid_from <= t && self.valid_until.map(|u| t < u).unwrap_or(true)
     }
 }
 

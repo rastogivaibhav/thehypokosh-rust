@@ -40,6 +40,16 @@ impl CausalDAG {
         self.log.append(&event)
     }
 
+    pub fn supersede_fact(&mut self, old_id: FactId, new_id: FactId, superseded_at: DateTime<Utc>) -> Result<()> {
+        let old_id_for_update = old_id.clone();
+        let event = ReasoningEvent::FactSuperseded { old_id, new_id };
+        self.apply(event.clone())?;
+        self.log.append(&event)?;
+        let event = ReasoningEvent::ValidityUpdated { fact_id: old_id_for_update, new_valid_until: Some(superseded_at) };
+        self.apply(event.clone())?;
+        self.log.append(&event)
+    }
+
     pub fn apply(&mut self, event: ReasoningEvent) -> Result<()> {
         match event {
             ReasoningEvent::FactAdded { fact } => { self.nodes.insert(fact.id.clone(), fact); }
