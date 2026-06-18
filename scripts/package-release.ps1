@@ -1,5 +1,7 @@
 param(
-    [string]$OutputDir = (Join-Path (Get-Location) 'dist')
+    [string]$OutputDir = (Join-Path (Get-Location) 'dist'),
+    [switch]$Sign,
+    [string]$GpgKeyId = $env:THEHYPOKOSH_GPG_KEY_ID
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,6 +12,7 @@ $crateLock = Join-Path $repoRoot 'Cargo.lock'
 $readme = Join-Path $repoRoot 'README.md'
 $license = Join-Path $repoRoot 'LICENSE'
 $docsDir = Join-Path $repoRoot 'docs'
+$examplesDir = Join-Path $repoRoot 'examples'
 $srcDir = Join-Path $repoRoot 'src'
 $testsDir = Join-Path $repoRoot 'tests'
 
@@ -27,6 +30,7 @@ $artifactRoot = Join-Path $OutputDir 'artifacts'
 $manifestPath = Join-Path $stagingRoot 'package-manifest.json'
 $checksumPath = Join-Path $stagingRoot 'checksums.sha256'
 $zipPath = Join-Path $artifactRoot "$packageName-$version.zip"
+$zipChecksumPath = Join-Path $artifactRoot "$packageName-$version.zip.sha256"
 
 if (Test-Path $stagingRoot) { Remove-Item -LiteralPath $stagingRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stagingRoot | Out-Null
@@ -40,6 +44,9 @@ Get-ChildItem -Path $repoRoot -File -Filter '*.md' |
     Where-Object { $_.Name -ne 'README.md' } |
     ForEach-Object { Copy-Item $_.FullName (Join-Path $stagingRoot $_.Name) }
 Copy-Item $docsDir -Destination (Join-Path $stagingRoot 'docs') -Recurse -Force
+if (Test-Path $examplesDir) {
+    Copy-Item $examplesDir -Destination (Join-Path $stagingRoot 'examples') -Recurse -Force
+}
 Copy-Item $srcDir -Destination (Join-Path $stagingRoot 'src') -Recurse -Force
 Copy-Item $testsDir -Destination (Join-Path $stagingRoot 'tests') -Recurse -Force
 
@@ -67,10 +74,34 @@ $checksums | ForEach-Object { "$($_.sha256)  $($_.path)" } | Set-Content -Encodi
 if (Test-Path $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 Compress-Archive -Path (Join-Path $stagingRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
 $archiveHash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()
-$archiveHash | Set-Content -Encoding UTF8 (Join-Path $artifactRoot "$packageName-$version.zip.sha256")
+$archiveHash | Set-Content -Encoding UTF8 $zipChecksumPath
+
+if ($Sign) {
+    $gpg = Get-Command gpg -ErrorAction SilentlyContinue
+    if (-not $gpg) {
+        throw 'Release signing requested, but gpg was not found on PATH.'
+    }
+    if (-not $GpgKeyId) {
+        throw 'Release signing requested, but no key id was provided. Pass -GpgKeyId or set THEHYPOKOSH_GPG_KEY_ID.'
+    }
+
+    $zipSignaturePath = "$zipPath.asc"
+    $checksumSignaturePath = "$zipChecksumPath.asc"
+    if (Test-Path $zipSignaturePath) { Remove-Item -LiteralPath $zipSignaturePath -Force }
+    if (Test-Path $checksumSignaturePath) { Remove-Item -LiteralPath $checksumSignaturePath -Force }
+
+    & $gpg.Path --batch --yes --local-user $GpgKeyId --armor --detach-sign --output $zipSignaturePath $zipPath
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to sign release archive.' }
+    & $gpg.Path --batch --yes --local-user $GpgKeyId --armor --detach-sign --output $checksumSignaturePath $zipChecksumPath
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to sign release archive checksum.' }
+}
 
 Write-Host "Release bundle staged at: $stagingRoot"
 Write-Host "Release archive: $zipPath"
 Write-Host "Release archive SHA256: $archiveHash"
+if ($Sign) {
+    Write-Host "Release archive signature: $zipPath.asc"
+    Write-Host "Release checksum signature: $zipChecksumPath.asc"
+}
 Write-Host "Manifest: $manifestPath"
 Write-Host "Checksums: $checksumPath"

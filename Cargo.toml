@@ -1,6 +1,6 @@
 [package]
 name = "thehypokosh-core"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Temporal causal memory and non-convergent reasoning substrate"
 license = "Apache-2.0"
