@@ -1,0 +1,19 @@
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn distribution_docs_exist() {
+    assert!(Path::new("docs/DISTRIBUTION.md").exists());
+    let text = fs::read_to_string("docs/DISTRIBUTION.md").unwrap();
+    let lower = text.to_lowercase();
+    assert!(lower.contains("release bundle"));
+    assert!(text.contains("checksums.sha256"));
+}
+
+#[test]
+fn release_packaging_script_exists() {
+    let script = fs::read_to_string("scripts/package-release.ps1").unwrap();
+    assert!(script.contains("package-manifest.json"));
+    assert!(script.contains("checksums.sha256"));
+    assert!(script.contains("Compress-Archive"));
+}

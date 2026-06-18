@@ -83,3 +83,8 @@ self-observe → self-critique → self-heal → self-discover → update self-m
 Use `ReasoningEngine::recursive_query(...)` for non-convergent reasoning. It returns the final query result, the updated `SelfModel`, and iteration-by-iteration traces showing diagnosis notes, heal proposals, and discovery questions.
 
 See `docs/RECURSIVE_SELF_HEALING_DISCOVERY_LOOP.md`.
+
+## Distribution
+
+The release packaging workflow is documented in `docs/DISTRIBUTION.md` and
+implemented by `scripts/package-release.ps1`.

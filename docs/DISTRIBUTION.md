@@ -1,0 +1,36 @@
+# Distribution Guide
+
+This repository is a library crate, so the primary release artifact is a
+reproducible source bundle plus a packaged zip archive.
+
+## What the release bundle contains
+
+- `Cargo.toml`
+- `Cargo.lock`
+- `README.md`
+- `LICENSE`
+- `src/`
+- `tests/`
+- `docs/`
+- `package-manifest.json`
+- `checksums.sha256`
+
+## Packaging workflow
+
+1. Run the test suite.
+2. Build the release bundle with `scripts/package-release.ps1`.
+3. Inspect `package-manifest.json` and `checksums.sha256`.
+4. Distribute the generated zip from `dist/artifacts/`.
+
+## Why this format
+
+The crate is not a binary application yet, so the safest distribution target is
+the audited source bundle that can be rebuilt and verified anywhere.
+
+## Release checklist
+
+- tests pass
+- release bundle is generated from the current tree
+- manifest and checksums are present
+- archive opens successfully
+- the bundle contains no TempReason-specific artifacts
