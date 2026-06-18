@@ -26,7 +26,8 @@ pub fn resonance_profile(text: &str) -> ResonanceProfile {
 }
 
 pub fn resonance_strength(a: &ResonanceProfile, b: &ResonanceProfile) -> f64 {
-    ["low", "mid", "high"].iter()
+    ["low", "mid", "high"]
+        .iter()
         .map(|k| a.bands.get(*k).unwrap_or(&0.0) * b.bands.get(*k).unwrap_or(&0.0))
         .sum()
 }

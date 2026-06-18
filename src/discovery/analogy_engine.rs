@@ -15,9 +15,16 @@ impl AnalogyEngine {
     /// v0.1: structural similarity based on resonance band shape, not semantic closeness.
     /// This deliberately creates bridge edges across domains.
     pub fn propose(a: &TemporalFact, b: &TemporalFact) -> Option<AnalogyCandidate> {
-        if a.id == b.id { return None; }
-        let diff: f64 = ["low", "mid", "high"].iter()
-            .map(|k| (a.resonance_profile.bands.get(*k).unwrap_or(&0.0) - b.resonance_profile.bands.get(*k).unwrap_or(&0.0)).abs())
+        if a.id == b.id {
+            return None;
+        }
+        let diff: f64 = ["low", "mid", "high"]
+            .iter()
+            .map(|k| {
+                (a.resonance_profile.bands.get(*k).unwrap_or(&0.0)
+                    - b.resonance_profile.bands.get(*k).unwrap_or(&0.0))
+                .abs()
+            })
             .sum();
         let score = (1.0 - diff).clamp(0.0, 1.0);
         if score > 0.78 {
@@ -28,10 +35,26 @@ impl AnalogyEngine {
                 score,
                 rationale: "similar resonance shape; candidate cross-domain analogy".into(),
             })
-        } else { None }
+        } else {
+            None
+        }
     }
 
-    pub fn to_edge(candidate: AnalogyCandidate, established_by: String, now: chrono::DateTime<chrono::Utc>) -> CausalEdge {
-        CausalEdge { id: uuid::Uuid::new_v4().to_string(), source_id: candidate.source_id, target_id: candidate.target_id, edge_type: candidate.edge_type, origin: EdgeOrigin::Discovered, confidence: candidate.score, valid_from: now, valid_until: None, established_by }
+    pub fn to_edge(
+        candidate: AnalogyCandidate,
+        established_by: String,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> CausalEdge {
+        CausalEdge {
+            id: uuid::Uuid::new_v4().to_string(),
+            source_id: candidate.source_id,
+            target_id: candidate.target_id,
+            edge_type: candidate.edge_type,
+            origin: EdgeOrigin::Discovered,
+            confidence: candidate.score,
+            valid_from: now,
+            valid_until: None,
+            established_by,
+        }
     }
 }

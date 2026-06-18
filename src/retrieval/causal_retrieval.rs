@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
 use std::collections::{HashSet, VecDeque};
 
+use super::{resonance_profile, resonance_strength};
 use crate::model::{FactId, TemporalFact};
 use crate::storage::CausalDAG;
-use super::{resonance_profile, resonance_strength};
 
 #[derive(Debug, Clone)]
 pub struct RetrievalCandidate {
@@ -20,21 +20,35 @@ pub struct CausalRetrievalConfig {
 }
 
 impl Default for CausalRetrievalConfig {
-    fn default() -> Self { Self { anchor_limit: 8, min_anchor_score: 0.03 } }
+    fn default() -> Self {
+        Self {
+            anchor_limit: 8,
+            min_anchor_score: 0.03,
+        }
+    }
 }
 
-pub struct CausalRetrieval { pub config: CausalRetrievalConfig }
-
-impl Default for CausalRetrieval { fn default() -> Self { Self { config: Default::default() } } }
+#[derive(Default)]
+pub struct CausalRetrieval {
+    pub config: CausalRetrievalConfig,
+}
 
 impl CausalRetrieval {
-    pub fn retrieve(&self, dag: &CausalDAG, query: &str, at: DateTime<Utc>, depth: usize) -> Vec<RetrievalCandidate> {
+    pub fn retrieve(
+        &self,
+        dag: &CausalDAG,
+        query: &str,
+        at: DateTime<Utc>,
+        depth: usize,
+    ) -> Vec<RetrievalCandidate> {
         let q = resonance_profile(query);
-        let mut anchors: Vec<_> = dag.valid_facts_at(at).into_iter()
+        let mut anchors: Vec<_> = dag
+            .valid_facts_at(at)
+            .into_iter()
             .map(|f| (f, resonance_strength(&q, &f.resonance_profile)))
             .filter(|(_, s)| *s >= self.config.min_anchor_score)
             .collect();
-        anchors.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        anchors.sort_by(|a, b| b.1.total_cmp(&a.1));
         anchors.truncate(self.config.anchor_limit);
 
         let mut out = Vec::new();
@@ -43,7 +57,9 @@ impl CausalRetrieval {
             let mut queue = VecDeque::new();
             queue.push_back((anchor.id.clone(), 0usize));
             while let Some((id, dist)) = queue.pop_front() {
-                if !seen.insert((anchor.id.clone(), id.clone())) { continue; }
+                if !seen.insert((anchor.id.clone(), id.clone())) {
+                    continue;
+                }
                 if let Some(fact) = dag.nodes.get(&id) {
                     let temporal_consistency = if fact.is_valid_at(at) { 1.0 } else { 0.0 };
                     let distance_score = 1.0 / ((dist + 1) as f64);
@@ -61,7 +77,7 @@ impl CausalRetrieval {
                 }
             }
         }
-        out.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+        out.sort_by(|a, b| b.score.total_cmp(&a.score));
         out
     }
 }

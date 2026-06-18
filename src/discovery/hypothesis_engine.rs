@@ -5,9 +5,17 @@ pub struct HypothesisEngine;
 
 impl HypothesisEngine {
     pub fn propose_from_bundle(claim: &str, bundle: &FiberBundle, unknown: &str) -> HypothesisNode {
-        let supporting_paths = bundle.fibers.values()
+        let supporting_paths = bundle
+            .fibers
+            .values()
             .flat_map(|f| f.paths.iter())
-            .map(|p| p.edges.iter().map(|e| e.id.clone()).collect::<Vec<_>>().join("->"))
+            .map(|p| {
+                p.edges
+                    .iter()
+                    .map(|e| e.id.clone())
+                    .collect::<Vec<_>>()
+                    .join("->")
+            })
             .filter(|s| !s.is_empty())
             .take(12)
             .collect();

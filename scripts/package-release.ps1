@@ -28,6 +28,7 @@ $manifestPath = Join-Path $stagingRoot 'package-manifest.json'
 $checksumPath = Join-Path $stagingRoot 'checksums.sha256'
 $zipPath = Join-Path $artifactRoot "$packageName-$version.zip"
 
+if (Test-Path $stagingRoot) { Remove-Item -LiteralPath $stagingRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stagingRoot | Out-Null
 New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
 
@@ -35,6 +36,9 @@ Copy-Item $crateToml (Join-Path $stagingRoot 'Cargo.toml')
 Copy-Item $crateLock (Join-Path $stagingRoot 'Cargo.lock')
 Copy-Item $readme (Join-Path $stagingRoot 'README.md')
 Copy-Item $license (Join-Path $stagingRoot 'LICENSE')
+Get-ChildItem -Path $repoRoot -File -Filter '*.md' |
+    Where-Object { $_.Name -ne 'README.md' } |
+    ForEach-Object { Copy-Item $_.FullName (Join-Path $stagingRoot $_.Name) }
 Copy-Item $docsDir -Destination (Join-Path $stagingRoot 'docs') -Recurse -Force
 Copy-Item $srcDir -Destination (Join-Path $stagingRoot 'src') -Recurse -Force
 Copy-Item $testsDir -Destination (Join-Path $stagingRoot 'tests') -Recurse -Force
@@ -59,10 +63,13 @@ $manifest = [pscustomobject]@{
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $manifestPath
 $checksums | ForEach-Object { "$($_.sha256)  $($_.path)" } | Set-Content -Encoding UTF8 $checksumPath
 
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+if (Test-Path $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 Compress-Archive -Path (Join-Path $stagingRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
+$archiveHash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()
+$archiveHash | Set-Content -Encoding UTF8 (Join-Path $artifactRoot "$packageName-$version.zip.sha256")
 
 Write-Host "Release bundle staged at: $stagingRoot"
 Write-Host "Release archive: $zipPath"
+Write-Host "Release archive SHA256: $archiveHash"
 Write-Host "Manifest: $manifestPath"
 Write-Host "Checksums: $checksumPath"

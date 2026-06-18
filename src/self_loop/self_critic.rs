@@ -38,8 +38,16 @@ pub struct SelfCritic;
 impl SelfCritic {
     pub fn diagnose(trace: &ObservationTrace, model: &SelfModel) -> SelfDiagnosis {
         let pattern_locked = trace.pattern_lock_score > 0.55 || trace.path_diversity < 0.25;
-        let curiosity_deficit = if trace.stability_score > 0.70 && trace.path_diversity < 0.40 { 0.75 } else { 0.25 };
-        let self_repetition_score = model.biases.get("repeated_path_usage").map(|b| b.score).unwrap_or(0.0);
+        let curiosity_deficit = if trace.stability_score > 0.70 && trace.path_diversity < 0.40 {
+            0.75
+        } else {
+            0.25
+        };
+        let self_repetition_score = model
+            .biases
+            .get("repeated_path_usage")
+            .map(|b| b.score)
+            .unwrap_or(0.0);
         let ignored_path_score = (1.0 - trace.path_diversity).clamp(0.0, 1.0);
         let mut heal_actions = Vec::new();
         let mut discovery_actions = Vec::new();
@@ -58,7 +66,9 @@ impl SelfCritic {
             heal_actions.push(HealAction::InferMissingEdges);
             heal_actions.push(HealAction::ForceAlternativePaths);
             discovery_actions.push(DiscoveryAction::SeekAnalogy);
-            notes.push("Low path diversity suggests premature convergence; force alternatives.".into());
+            notes.push(
+                "Low path diversity suggests premature convergence; force alternatives.".into(),
+            );
         }
         if pattern_locked {
             discovery_actions.push(DiscoveryAction::AskCounterfactual);

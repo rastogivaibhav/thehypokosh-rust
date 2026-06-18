@@ -21,7 +21,10 @@ pub struct DiscoveryQuestion {
 pub struct SelfDiscoveryEngine;
 
 impl SelfDiscoveryEngine {
-    pub fn generate_questions(trace: &ObservationTrace, diagnosis: &SelfDiagnosis) -> Vec<DiscoveryQuestion> {
+    pub fn generate_questions(
+        trace: &ObservationTrace,
+        diagnosis: &SelfDiagnosis,
+    ) -> Vec<DiscoveryQuestion> {
         let mut questions = Vec::new();
         for action in &diagnosis.discovery_actions {
             match action {

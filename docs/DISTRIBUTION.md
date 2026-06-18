@@ -12,6 +12,7 @@ reproducible source bundle plus a packaged zip archive.
 - `src/`
 - `tests/`
 - `docs/`
+- top-level project notes and roadmap documents
 - `package-manifest.json`
 - `checksums.sha256`
 
@@ -32,5 +33,6 @@ the audited source bundle that can be rebuilt and verified anywhere.
 - tests pass
 - release bundle is generated from the current tree
 - manifest and checksums are present
+- archive checksum is present
 - archive opens successfully
-- the bundle contains no TempReason-specific artifacts
+- the bundle contains no benchmark-specific scratch artifacts

@@ -29,12 +29,9 @@ pub enum ConvergenceVerdict {
     RequireExternalEvidence,
 }
 
+#[derive(Default)]
 pub struct NonConvergenceGuard {
     pub policy: NonConvergencePolicy,
-}
-
-impl Default for NonConvergenceGuard {
-    fn default() -> Self { Self { policy: NonConvergencePolicy::default() } }
 }
 
 impl NonConvergenceGuard {
@@ -48,7 +45,9 @@ impl NonConvergenceGuard {
         {
             return ConvergenceVerdict::ForceCuriosityEscape;
         }
-        if self.policy.preserve_minority_paths && stability.dimensions.path_diversity < self.policy.minimum_path_diversity {
+        if self.policy.preserve_minority_paths
+            && stability.dimensions.path_diversity < self.policy.minimum_path_diversity
+        {
             return ConvergenceVerdict::PreserveAlternatives;
         }
         ConvergenceVerdict::AllowAnswer
@@ -57,9 +56,15 @@ impl NonConvergenceGuard {
     pub fn explain(&self, stability: &StabilityResult, max_confidence: f64) -> String {
         match self.evaluate(stability, max_confidence) {
             ConvergenceVerdict::AllowAnswer => "bundle is stable enough to answer".into(),
-            ConvergenceVerdict::PreserveAlternatives => "bundle is too narrow; preserve alternatives".into(),
-            ConvergenceVerdict::ForceCuriosityEscape => "high confidence with low diversity; force curiosity escape".into(),
-            ConvergenceVerdict::RequireExternalEvidence => "active contradiction requires external evidence".into(),
+            ConvergenceVerdict::PreserveAlternatives => {
+                "bundle is too narrow; preserve alternatives".into()
+            }
+            ConvergenceVerdict::ForceCuriosityEscape => {
+                "high confidence with low diversity; force curiosity escape".into()
+            }
+            ConvergenceVerdict::RequireExternalEvidence => {
+                "active contradiction requires external evidence".into()
+            }
         }
     }
 }

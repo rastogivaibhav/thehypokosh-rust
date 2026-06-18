@@ -8,13 +8,13 @@
 pub mod api;
 pub mod discovery;
 pub mod error;
+pub mod evaluation;
 pub mod model;
 pub mod reasoning;
+pub mod retrieval;
 pub mod runtime;
 pub mod self_loop;
-pub mod evaluation;
-pub mod retrieval;
 pub mod storage;
 
-pub use api::engine::{ReasoningEngine, QueryResult};
+pub use api::engine::{QueryResult, ReasoningEngine};
 pub use error::{KoshError, Result};

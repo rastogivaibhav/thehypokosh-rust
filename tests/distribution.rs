@@ -15,5 +15,7 @@ fn release_packaging_script_exists() {
     let script = fs::read_to_string("scripts/package-release.ps1").unwrap();
     assert!(script.contains("package-manifest.json"));
     assert!(script.contains("checksums.sha256"));
+    assert!(script.contains("Remove-Item -LiteralPath $stagingRoot"));
+    assert!(script.contains("zip.sha256"));
     assert!(script.contains("Compress-Archive"));
 }

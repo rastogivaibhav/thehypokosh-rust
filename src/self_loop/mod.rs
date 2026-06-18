@@ -5,16 +5,18 @@
 //! modes, repair memory, generate missing questions, trigger escape when the
 //! system is too coherent, and update a persistent self-model.
 
+pub mod recursive_loop;
+pub mod self_critic;
+pub mod self_discovery;
+pub mod self_heal;
 pub mod self_model;
 pub mod self_observer;
-pub mod self_critic;
-pub mod self_heal;
-pub mod self_discovery;
-pub mod recursive_loop;
 
-pub use self_model::{SelfModel, SelfBias, SelfCapability, SelfModelUpdate};
-pub use self_observer::{SelfObserver, ObservationTrace, ObservationStep};
-pub use self_critic::{SelfCritic, SelfDiagnosis, HealAction, DiscoveryAction};
-pub use self_heal::{SelfHealEngine, HealProposal};
-pub use self_discovery::{SelfDiscoveryEngine, DiscoveryQuestion, DiscoveryQuestionKind};
-pub use recursive_loop::{RecursiveDiscoveryLoop, RecursiveLoopConfig, RecursiveLoopResult, RecursiveIteration};
+pub use recursive_loop::{
+    RecursiveDiscoveryLoop, RecursiveIteration, RecursiveLoopConfig, RecursiveLoopResult,
+};
+pub use self_critic::{DiscoveryAction, HealAction, SelfCritic, SelfDiagnosis};
+pub use self_discovery::{DiscoveryQuestion, DiscoveryQuestionKind, SelfDiscoveryEngine};
+pub use self_heal::{HealProposal, SelfHealEngine};
+pub use self_model::{SelfBias, SelfCapability, SelfModel, SelfModelUpdate};
+pub use self_observer::{ObservationStep, ObservationTrace, SelfObserver};

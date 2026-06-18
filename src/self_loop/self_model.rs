@@ -41,27 +41,86 @@ pub struct SelfModelUpdate {
 impl Default for SelfModel {
     fn default() -> Self {
         let mut capabilities = BTreeMap::new();
-        capabilities.insert("temporal_reasoning".into(), SelfCapability { name: "temporal_reasoning".into(), score: 0.50, description: "Ability to preserve documented/valid/ingested time distinctions.".into() });
-        capabilities.insert("path_diversity".into(), SelfCapability { name: "path_diversity".into(), score: 0.50, description: "Ability to preserve multiple reasoning routes instead of collapsing early.".into() });
-        capabilities.insert("analogy".into(), SelfCapability { name: "analogy".into(), score: 0.35, description: "Ability to seek structurally similar but non-obvious memories.".into() });
-        capabilities.insert("self_repair".into(), SelfCapability { name: "self_repair".into(), score: 0.35, description: "Ability to propose memory repairs from observed failures.".into() });
-        Self { version: 1, confidence: 0.40, biases: BTreeMap::new(), capabilities, recurring_failures: BTreeMap::new(), last_updates: Vec::new() }
+        capabilities.insert(
+            "temporal_reasoning".into(),
+            SelfCapability {
+                name: "temporal_reasoning".into(),
+                score: 0.50,
+                description: "Ability to preserve documented/valid/ingested time distinctions."
+                    .into(),
+            },
+        );
+        capabilities.insert(
+            "path_diversity".into(),
+            SelfCapability {
+                name: "path_diversity".into(),
+                score: 0.50,
+                description:
+                    "Ability to preserve multiple reasoning routes instead of collapsing early."
+                        .into(),
+            },
+        );
+        capabilities.insert(
+            "analogy".into(),
+            SelfCapability {
+                name: "analogy".into(),
+                score: 0.35,
+                description: "Ability to seek structurally similar but non-obvious memories."
+                    .into(),
+            },
+        );
+        capabilities.insert(
+            "self_repair".into(),
+            SelfCapability {
+                name: "self_repair".into(),
+                score: 0.35,
+                description: "Ability to propose memory repairs from observed failures.".into(),
+            },
+        );
+        Self {
+            version: 1,
+            confidence: 0.40,
+            biases: BTreeMap::new(),
+            capabilities,
+            recurring_failures: BTreeMap::new(),
+            last_updates: Vec::new(),
+        }
     }
 }
 
 impl SelfModel {
     pub fn register_bias(&mut self, key: &str, delta: f64, description: &str) {
-        let b = self.biases.entry(key.to_string()).or_insert(SelfBias { name: key.to_string(), score: 0.0, evidence_count: 0, description: description.to_string() });
+        let b = self.biases.entry(key.to_string()).or_insert(SelfBias {
+            name: key.to_string(),
+            score: 0.0,
+            evidence_count: 0,
+            description: description.to_string(),
+        });
         b.score = (b.score + delta).clamp(0.0, 1.0);
         b.evidence_count += 1;
-        self.last_updates.push(SelfModelUpdate { reason: description.to_string(), delta, affected_key: key.to_string() });
+        self.last_updates.push(SelfModelUpdate {
+            reason: description.to_string(),
+            delta,
+            affected_key: key.to_string(),
+        });
         self.version += 1;
     }
 
     pub fn improve_capability(&mut self, key: &str, delta: f64, reason: &str) {
-        let c = self.capabilities.entry(key.to_string()).or_insert(SelfCapability { name: key.to_string(), score: 0.0, description: reason.to_string() });
+        let c = self
+            .capabilities
+            .entry(key.to_string())
+            .or_insert(SelfCapability {
+                name: key.to_string(),
+                score: 0.0,
+                description: reason.to_string(),
+            });
         c.score = (c.score + delta).clamp(0.0, 1.0);
-        self.last_updates.push(SelfModelUpdate { reason: reason.to_string(), delta, affected_key: key.to_string() });
+        self.last_updates.push(SelfModelUpdate {
+            reason: reason.to_string(),
+            delta,
+            affected_key: key.to_string(),
+        });
         self.version += 1;
     }
 

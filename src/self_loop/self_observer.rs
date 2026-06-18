@@ -27,7 +27,11 @@ pub struct ObservationTrace {
 pub struct SelfObserver;
 
 impl SelfObserver {
-    pub fn observe(query: &str, bundle: &FiberBundle, stability: &StabilityResult) -> ObservationTrace {
+    pub fn observe(
+        query: &str,
+        bundle: &FiberBundle,
+        stability: &StabilityResult,
+    ) -> ObservationTrace {
         let mut facts_accessed = Vec::new();
         let mut steps = Vec::new();
         for fiber in bundle.fibers.values() {
@@ -44,7 +48,13 @@ impl SelfObserver {
             edge_types.dedup();
             edge_origins.sort();
             edge_origins.dedup();
-            steps.push(ObservationStep { fact_id: fiber.fact.id.clone(), path_count: fiber.paths.len(), max_confidence: fiber.max_confidence, edge_types_seen: edge_types, edge_origins_seen: edge_origins });
+            steps.push(ObservationStep {
+                fact_id: fiber.fact.id.clone(),
+                path_count: fiber.paths.len(),
+                max_confidence: fiber.max_confidence,
+                edge_types_seen: edge_types,
+                edge_origins_seen: edge_origins,
+            });
         }
         facts_accessed.sort();
         facts_accessed.dedup();

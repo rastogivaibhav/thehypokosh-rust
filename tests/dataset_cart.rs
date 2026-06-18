@@ -98,7 +98,10 @@ fn llm_kosh_cart_ingests_and_queries() -> Result<(), Box<dyn Error>> {
         ingested.push(fact_id);
     }
 
-    assert!(ingested.len() >= 2, "expected at least two ingested judgments");
+    assert!(
+        ingested.len() >= 2,
+        "expected at least two ingested judgments"
+    );
 
     let first_fact = engine
         .dag
@@ -110,7 +113,10 @@ fn llm_kosh_cart_ingests_and_queries() -> Result<(), Box<dyn Error>> {
         .clone();
 
     let query_result = engine.query(&first_fact, Utc::now(), 3);
-    assert!(!query_result.bundle.fibers.is_empty(), "dataset query should return fibers");
+    assert!(
+        !query_result.bundle.fibers.is_empty(),
+        "dataset query should return fibers"
+    );
     assert!(
         query_result
             .bundle
