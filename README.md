@@ -100,6 +100,11 @@ docker compose run --rm memory-lab
 It writes persisted memory to `memory/` and benchmark reports to `reports/`.
 See [docs/DOCKER_MEMORY_LAB.md](docs/DOCKER_MEMORY_LAB.md).
 
+## Benchmark Proof Stack
+
+The proof stack is documented in [docs/BENCHMARK_PROOF_STACK.md](docs/BENCHMARK_PROOF_STACK.md)
+and configured in [benchmarks/proof_stack.json](benchmarks/proof_stack.json).
+
 ## Release Discipline
 
 - Format with `cargo fmt -- --check`.

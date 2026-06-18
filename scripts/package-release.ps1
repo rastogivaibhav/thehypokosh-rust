@@ -11,6 +11,7 @@ $crateToml = Join-Path $repoRoot 'Cargo.toml'
 $crateLock = Join-Path $repoRoot 'Cargo.lock'
 $readme = Join-Path $repoRoot 'README.md'
 $license = Join-Path $repoRoot 'LICENSE'
+$benchmarksDir = Join-Path $repoRoot 'benchmarks'
 $docsDir = Join-Path $repoRoot 'docs'
 $dataDir = Join-Path $repoRoot 'data'
 $examplesDir = Join-Path $repoRoot 'examples'
@@ -47,6 +48,7 @@ Copy-Item $license (Join-Path $stagingRoot 'LICENSE')
 if (Test-Path $dockerfile) { Copy-Item $dockerfile (Join-Path $stagingRoot 'Dockerfile') }
 if (Test-Path $dockerCompose) { Copy-Item $dockerCompose (Join-Path $stagingRoot 'docker-compose.yml') }
 if (Test-Path $dockerIgnore) { Copy-Item $dockerIgnore (Join-Path $stagingRoot '.dockerignore') }
+if (Test-Path $benchmarksDir) { Copy-Item $benchmarksDir -Destination (Join-Path $stagingRoot 'benchmarks') -Recurse -Force }
 Get-ChildItem -Path $repoRoot -File -Filter '*.md' |
     Where-Object { $_.Name -ne 'README.md' } |
     ForEach-Object { Copy-Item $_.FullName (Join-Path $stagingRoot $_.Name) }

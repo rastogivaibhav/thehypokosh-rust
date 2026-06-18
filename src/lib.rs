@@ -47,6 +47,7 @@
 //! ```
 
 pub mod api;
+pub mod benchmarking;
 pub mod discovery;
 pub mod error;
 pub mod evaluation;
@@ -56,6 +57,14 @@ pub mod retrieval;
 pub mod runtime;
 pub mod self_loop;
 pub mod storage;
+
+pub fn run_memory_lab(args: &[String]) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    benchmarking::run_memory_lab(args)
+}
+
+pub fn run_proof_stack(args: &[String]) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    benchmarking::run_proof_stack(args)
+}
 
 pub use api::engine::{QueryResult, ReasoningEngine};
 pub use error::{KoshError, Result};

@@ -12,6 +12,7 @@ verifiable source bundle plus a packaged zip archive.
 - `Dockerfile`
 - `docker-compose.yml`
 - `data/`
+- `benchmarks/`
 - `src/`
 - `examples/`
 - `tests/`

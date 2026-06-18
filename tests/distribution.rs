@@ -11,6 +11,7 @@ fn distribution_docs_exist() {
     assert!(text.contains("Dockerfile"));
     assert!(text.contains("data/"));
     assert!(text.contains("examples/"));
+    assert!(text.contains("benchmarks/"));
     assert!(text.contains("-Sign"));
     assert!(text.contains(".zip.asc"));
 }
@@ -24,6 +25,7 @@ fn release_packaging_script_exists() {
     assert!(script.contains("Dockerfile"));
     assert!(script.contains("docker-compose.yml"));
     assert!(script.contains("data"));
+    assert!(script.contains("benchmarks"));
     assert!(script.contains("examples"));
     assert!(script.contains("root = \"$packageName-$version\""));
     assert!(script.contains("Remove-Item -LiteralPath $stagingRoot"));

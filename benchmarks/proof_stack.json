@@ -1,0 +1,59 @@
+{
+  "schema": "thehypokosh.proof_stack.v1",
+  "claims": [
+    "The system preserves temporal memory across ingest and replay.",
+    "The system answers time-sensitive queries without collapsing provenance.",
+    "The system keeps contradictory evidence visible instead of hiding it.",
+    "The system is usable for a real domain corpus with time-aware evidence."
+  ],
+  "datasets": [
+    {
+      "id": "tkgl-smallpedia",
+      "label": "Temporal graph benchmark",
+      "role": "primary-temporal-memory",
+      "source_url": "https://tgb.complexdatalab.com/docs/tkg/",
+      "license": "Wikidata License",
+      "adapter": "tkg-temporal-graph",
+      "status": "planned",
+      "input": null,
+      "queries": null,
+      "notes": "Mount the downloaded TGB tkgl-smallpedia package before running this scenario."
+    },
+    {
+      "id": "timeqa",
+      "label": "Temporal QA benchmark",
+      "role": "time-sensitive-question-answering",
+      "source_url": "https://github.com/wenhuchen/Time-Sensitive-QA",
+      "license": "BSD-3-Clause",
+      "adapter": "temporal-qa",
+      "status": "planned",
+      "input": null,
+      "queries": null,
+      "notes": "Mount the TimeQA data files before running this scenario."
+    },
+    {
+      "id": "feverous",
+      "label": "Evidence and contradiction benchmark",
+      "role": "contradiction-and-provenance",
+      "source_url": "https://fever.ai/dataset/feverous.html",
+      "license": "Official FEVEROUS license page",
+      "adapter": "fact-verification",
+      "status": "planned",
+      "input": null,
+      "queries": null,
+      "notes": "Mount FEVEROUS claims and evidence files before running this scenario."
+    },
+    {
+      "id": "legal-demo",
+      "label": "Local legal corpus demo",
+      "role": "domain-practicality",
+      "source_url": "local:data/sample_memory.csv",
+      "license": "Apache-2.0 (project data)",
+      "adapter": "csv-memory-lab",
+      "status": "ready",
+      "input": "data/sample_memory.csv",
+      "queries": "data/sample_queries.json",
+      "notes": "Uses the bundled sample legal/temporal corpus as an executable smoke proof."
+    }
+  ]
+}
