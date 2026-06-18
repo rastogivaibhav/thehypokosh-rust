@@ -55,8 +55,9 @@ $checksums = Get-ChildItem -Path $stagingRoot -Recurse -File |
 $manifest = [pscustomobject]@{
     package = $packageName
     version = $version
-    root = $stagingRoot
+    root = "$packageName-$version"
     created_utc = (Get-Date).ToUniversalTime().ToString("o")
+    checksum_scope = "release payload files excluding package-manifest.json and checksums.sha256; archive checksum is emitted separately"
     checksums = $checksums
 }
 

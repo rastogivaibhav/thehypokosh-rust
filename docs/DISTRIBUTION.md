@@ -1,7 +1,7 @@
 # Distribution Guide
 
 This repository is a library crate, so the primary release artifact is a
-reproducible source bundle plus a packaged zip archive.
+verifiable source bundle plus a packaged zip archive.
 
 ## What the release bundle contains
 
@@ -22,6 +22,13 @@ reproducible source bundle plus a packaged zip archive.
 2. Build the release bundle with `scripts/package-release.ps1`.
 3. Inspect `package-manifest.json` and `checksums.sha256`.
 4. Distribute the generated zip from `dist/artifacts/`.
+
+## Checksum Scope
+
+`checksums.sha256` covers the release payload files inside the staged bundle.
+It intentionally excludes `package-manifest.json` and `checksums.sha256` to
+avoid self-referential hashes. The zip archive has a separate `.zip.sha256`
+file in `dist/artifacts/`.
 
 ## Why this format
 
