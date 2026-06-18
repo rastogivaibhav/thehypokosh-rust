@@ -1,0 +1,17 @@
+[
+  {
+    "query": "treatment 1",
+    "at": "2025-04-01",
+    "depth": 3
+  },
+  {
+    "query": "conversion 0",
+    "at": "2025-04-01",
+    "depth": 3
+  },
+  {
+    "query": "visit 0",
+    "at": "2025-04-01",
+    "depth": 3
+  }
+]

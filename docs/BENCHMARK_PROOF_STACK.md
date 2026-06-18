@@ -38,9 +38,12 @@ stack remains explicit about what still needs to be mounted or downloaded.
 
 The bundled `legal-demo` scenario is ready to execute now.
 
-The public datasets are documented and wired into the manifest, but they still
-need their source files mounted or downloaded before the suite can execute them
-locally.
+The canonical benchmark ids for FEVEROUS, TimeQA, and tkgl-smallpedia are wired
+to the full official local corpora so the suite can exercise the real dataset
+shapes and volumes without a remote fetch.
+
+Local sample scenarios for the same datasets remain in the manifest as lighter
+smoke checks alongside the benchmark-grade runs.
 
 ## Report outputs
 

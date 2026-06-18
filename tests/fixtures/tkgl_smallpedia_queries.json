@@ -1,0 +1,17 @@
+[
+  {
+    "query": "entity observed_timestamp relation_type",
+    "at": "2025-04-01",
+    "depth": 3
+  },
+  {
+    "query": "entity observed_ts role",
+    "at": "2025-04-01",
+    "depth": 3
+  },
+  {
+    "query": "head tail relation_type",
+    "at": "2025-04-01",
+    "depth": 3
+  }
+]

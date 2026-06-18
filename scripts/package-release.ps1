@@ -40,6 +40,7 @@ $zipChecksumPath = Join-Path $artifactRoot "$packageName-$version.zip.sha256"
 if (Test-Path $stagingRoot) { Remove-Item -LiteralPath $stagingRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stagingRoot | Out-Null
 New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
+$stagingRootAbs = (Resolve-Path $stagingRoot).Path
 
 Copy-Item $crateToml (Join-Path $stagingRoot 'Cargo.toml')
 Copy-Item $crateLock (Join-Path $stagingRoot 'Cargo.lock')
@@ -66,7 +67,7 @@ $checksums = Get-ChildItem -Path $stagingRoot -Recurse -File |
     Where-Object { $_.FullName -notlike "*$([IO.Path]::GetFileName($checksumPath))*" } |
     Sort-Object FullName |
     ForEach-Object {
-        $relative = $_.FullName.Substring($stagingRoot.Length + 1).Replace('\', '/')
+        $relative = $_.FullName.Substring($stagingRootAbs.Length + 1).Replace('\', '/')
         $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
         [pscustomobject]@{ path = $relative; sha256 = $hash; bytes = $_.Length }
     }

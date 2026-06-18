@@ -6,8 +6,9 @@ services:
     image: thehypokosh-memory-lab:local
     volumes:
       - ./data:/workspace/data:ro
-      - ./memory:/memory
       - ./reports:/reports
+    tmpfs:
+      - /memory
     command:
       - benchmark
       - --input

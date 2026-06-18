@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use csv::ReaderBuilder;
+use csv::StringRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use serde_json::Value;
 
 use crate::model::{EdgeType, FactSource};
 use crate::ReasoningEngine;
@@ -76,6 +78,7 @@ pub fn run_memory_lab(args: &[String]) -> Result<(), Box<dyn Error>> {
         Some("ingest") => ingest_command(&args[1..]),
         Some("query") => query_command(&args[1..]),
         Some("benchmark") => benchmark_command(&args[1..]),
+        Some("feverous-benchmark") => feverous_benchmark_command(&args[1..]),
         _ => {
             print_memory_lab_help();
             Ok(())
@@ -154,11 +157,12 @@ fn benchmark_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     let queries = required_path(&opts, "queries")?;
     let memory = required_path(&opts, "memory")?;
     let reports = required_path(&opts, "reports")?;
+    let adapter = opts.get("adapter").map(String::as_str);
 
     fs::create_dir_all(&memory)?;
     fs::create_dir_all(&reports)?;
 
-    let ingest_summary = ingest_csv(&input, &memory)?;
+    let ingest_summary = ingest_input(&input, &memory, adapter)?;
     let query_specs: Vec<QuerySpec> = serde_json::from_str(&fs::read_to_string(queries)?)?;
     let engine = ReasoningEngine::open(&memory)?;
     let query_reports: Vec<_> = query_specs
@@ -184,6 +188,69 @@ fn benchmark_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn feverous_benchmark_command(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let opts = parse_options(args);
+    let input = required_path(&opts, "input")?;
+    let queries = required_path(&opts, "queries")?;
+    let memory = required_path(&opts, "memory")?;
+    let reports = required_path(&opts, "reports")?;
+
+    fs::create_dir_all(&memory)?;
+    fs::create_dir_all(&reports)?;
+
+    let ingest_summary = ingest_feverous_jsonl(&input, &memory)?;
+    let query_specs: Vec<QuerySpec> = serde_json::from_str(&fs::read_to_string(queries)?)?;
+    let engine = ReasoningEngine::open(&memory)?;
+    let query_reports: Vec<_> = query_specs
+        .iter()
+        .map(|spec| {
+            let at = parse_time(&spec.at).expect("sample query date should parse");
+            query_report(&engine, &spec.query, at, spec.depth.unwrap_or(3))
+        })
+        .collect();
+
+    let report = json!({
+        "schema": "thehypokosh.memory_lab.v1",
+        "ingest": ingest_summary,
+        "queries": query_reports,
+    });
+    let json_path = reports.join("memory-lab-report.json");
+    let md_path = reports.join("memory-lab-report.md");
+    fs::write(&json_path, serde_json::to_string_pretty(&report)?)?;
+    fs::write(&md_path, markdown_report(&report))?;
+
+    println!("wrote {}", json_path.display());
+    println!("wrote {}", md_path.display());
+    Ok(())
+}
+
+fn ingest_input(
+    input: &Path,
+    memory: &Path,
+    adapter_hint: Option<&str>,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    if matches!(adapter_hint, Some("feverous-jsonl")) {
+        return ingest_feverous_jsonl(input, memory);
+    }
+    if matches!(adapter_hint, Some("timeqa-json")) {
+        return ingest_timeqa_json(input, memory);
+    }
+    if matches!(adapter_hint, Some("tkgl-smallpedia")) {
+        return ingest_csv(input, memory);
+    }
+    match input.extension().and_then(|ext| ext.to_str()) {
+        Some("json") | Some("jsonl") => {
+            let text = fs::read_to_string(input)?;
+            if looks_like_feverous_jsonl(&text) {
+                ingest_feverous_jsonl_text(&text, input, memory)
+            } else {
+                ingest_timeqa_json_text(&text, input, memory)
+            }
+        }
+        _ => ingest_csv(input, memory),
+    }
+}
+
 fn run_proof_stack_scenario(
     scenario: &ProofScenarioSpec,
     manifest_root: &Path,
@@ -193,12 +260,12 @@ fn run_proof_stack_scenario(
     let input_path = scenario
         .input
         .as_ref()
-        .map(|p| manifest_root.join(p))
+        .map(|p| resolve_relative_path(manifest_root, p))
         .filter(|p| p.exists());
     let queries_path = scenario
         .queries
         .as_ref()
-        .map(|p| manifest_root.join(p))
+        .map(|p| resolve_relative_path(manifest_root, p))
         .filter(|p| p.exists());
 
     if scenario.status != "ready" || input_path.is_none() || queries_path.is_none() {
@@ -223,7 +290,12 @@ fn run_proof_stack_scenario(
 
     let input_path = input_path.unwrap();
     let queries_path = queries_path.unwrap();
-    let ingest_summary = ingest_csv(&input_path, &scenario_memory)?;
+    let ingest_summary = match scenario.adapter.as_str() {
+        "feverous-jsonl" => ingest_feverous_jsonl(&input_path, &scenario_memory)?,
+        "timeqa-json" => ingest_timeqa_json(&input_path, &scenario_memory)?,
+        "tkgl-smallpedia-csv" | "tkgl-smallpedia" => ingest_csv(&input_path, &scenario_memory)?,
+        _ => ingest_input(&input_path, &scenario_memory, Some(&scenario.adapter))?,
+    };
     let query_specs: Vec<QuerySpec> = serde_json::from_str(&fs::read_to_string(queries_path)?)?;
     let engine = ReasoningEngine::open(&scenario_memory)?;
     let query_reports: Vec<_> = query_specs
@@ -257,8 +329,304 @@ fn run_proof_stack_scenario(
 }
 
 pub fn ingest_csv(input: &Path, memory: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
-    let mut engine = ReasoningEngine::open(memory)?;
     let mut reader = ReaderBuilder::new().flexible(true).from_path(input)?;
+    let headers = reader.headers()?.clone();
+    if is_memory_lab_headers(&headers) {
+        return ingest_memory_lab_csv(reader, memory);
+    }
+    if is_criteo_uplift_headers(&headers) {
+        return ingest_criteo_uplift_csv(reader, &headers, memory);
+    }
+    if is_qa_benchmark_headers(&headers) {
+        return ingest_qa_benchmark_csv(reader, &headers, memory);
+    }
+    if is_tkgl_smallpedia_path(input) || is_tkgl_smallpedia_headers(&headers) {
+        return ingest_tkgl_smallpedia_csv(reader, &headers, memory);
+    }
+    Err(format!(
+        "unsupported CSV schema in {}: expected memory lab, Criteo uplift, QA benchmark, or tkgl-smallpedia headers",
+        input.display()
+    )
+    .into())
+}
+
+pub fn ingest_timeqa_json(
+    input: &Path,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let text = fs::read_to_string(input)?;
+    ingest_timeqa_json_text(&text, input, memory)
+}
+
+fn ingest_timeqa_json_text(
+    text: &str,
+    input: &Path,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let examples = parse_timeqa_examples(text, input)?;
+
+    let mut engine = ReasoningEngine::open(memory)?;
+    let mut facts = 0usize;
+    let mut edges = 0usize;
+    let mut previous_id: Option<String> = None;
+
+    for example in examples {
+        let content_variants = timeqa_example_contents(&example);
+        for (q_idx, content) in content_variants.into_iter().enumerate() {
+            let documented_at = Utc
+                .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+                .single()
+                .expect("static benchmark date should be valid");
+            let ingested_id = engine.ingest(
+                format!("timeqa_question_index={q_idx}; {content}"),
+                documented_at,
+                documented_at,
+                None,
+                0.8,
+                FactSource::Receipt,
+            )?;
+            facts += 1;
+            if let Some(prev) = previous_id.take() {
+                engine.add_edge(
+                    prev,
+                    ingested_id.clone(),
+                    EdgeType::StructurallySimilar,
+                    0.55,
+                    "timeqa-adapter".to_string(),
+                )?;
+                edges += 1;
+            }
+            previous_id = Some(ingested_id.clone());
+        }
+    }
+
+    Ok(json!({
+        "facts_ingested": facts,
+        "edges_ingested": edges,
+        "memory": memory.display().to_string(),
+        "adapter": "timeqa-json",
+    }))
+}
+
+pub fn ingest_feverous_jsonl(
+    input: &Path,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let text = fs::read_to_string(input)?;
+    ingest_feverous_jsonl_text(&text, input, memory)
+}
+
+fn ingest_feverous_jsonl_text(
+    text: &str,
+    input: &Path,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let examples = parse_feverous_examples(text, input)?;
+
+    let mut engine = ReasoningEngine::open(memory)?;
+    let mut facts = 0usize;
+    let mut edges = 0usize;
+    let mut previous_id: Option<String> = None;
+
+    for example in examples {
+        let content = feverous_example_content(&example);
+        let documented_at = Utc
+            .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+            .single()
+            .expect("static benchmark date should be valid");
+        let ingested_id = engine.ingest(
+            content,
+            documented_at,
+            documented_at,
+            None,
+            0.8,
+            FactSource::Receipt,
+        )?;
+        facts += 1;
+        if let Some(prev) = previous_id.take() {
+            engine.add_edge(
+                prev,
+                ingested_id.clone(),
+                EdgeType::StructurallySimilar,
+                0.5,
+                "feverous-adapter".to_string(),
+            )?;
+            edges += 1;
+        }
+        previous_id = Some(ingested_id);
+    }
+
+    Ok(json!({
+        "facts_ingested": facts,
+        "edges_ingested": edges,
+        "memory": memory.display().to_string(),
+        "adapter": "feverous-jsonl",
+    }))
+}
+
+fn timeqa_example_contents(example: &Value) -> Vec<String> {
+    if let Some(question) = example.get("question").and_then(Value::as_str) {
+        let context = example.get("context").and_then(Value::as_str).unwrap_or("");
+        let targets = example
+            .get("targets")
+            .and_then(Value::as_array)
+            .map(|targets| {
+                targets
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            })
+            .unwrap_or_else(|| "no-targets".into());
+        let paragraphs = example
+            .get("paragraphs")
+            .and_then(Value::as_array)
+            .map(|paragraphs| {
+                paragraphs
+                    .iter()
+                    .filter_map(|para| {
+                        let title = para.get("title").and_then(Value::as_str).unwrap_or("");
+                        let text = para.get("text").and_then(Value::as_str).unwrap_or("");
+                        if title.is_empty() && text.is_empty() {
+                            None
+                        } else {
+                            Some(format!("{title}: {text}"))
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            })
+            .unwrap_or_else(|| "no-paragraphs".into());
+        return vec![format!(
+            "question={question}; context={context}; targets={targets}; paragraphs={paragraphs}"
+        )];
+    }
+
+    let index = example
+        .get("index")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let t = example
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let link = example
+        .get("link")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let paragraphs = example
+        .get("paras")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let questions = example
+        .get("questions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    questions
+        .iter()
+        .enumerate()
+        .map(|(q_idx, question)| {
+            format!(
+                "index={index}; type={t}; link={link}; question_index={q_idx}; paragraphs={}; answers={}",
+                paragraphs
+                    .iter()
+                    .filter_map(|para| {
+                        let title = para.get("title").and_then(Value::as_str).unwrap_or("");
+                        let text = para.get("text").and_then(Value::as_str).unwrap_or("");
+                        if title.is_empty() && text.is_empty() {
+                            None
+                        } else {
+                            Some(format!("{title}: {text}"))
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" | "),
+                timeqa_question_content(question)
+            )
+        })
+        .collect()
+}
+
+fn parse_timeqa_examples(text: &str, input: &Path) -> Result<Vec<Value>, Box<dyn Error>> {
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('[') {
+        let root: Value = serde_json::from_str(text)?;
+        return root
+            .as_array()
+            .cloned()
+            .ok_or_else(|| format!("unsupported TimeQA JSON shape in {}", input.display()).into());
+    }
+
+    let mut examples = Vec::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        examples.push(serde_json::from_str::<Value>(line)?);
+    }
+    if examples.is_empty() {
+        return Err(format!("unsupported TimeQA JSON shape in {}", input.display()).into());
+    }
+    Ok(examples)
+}
+
+fn parse_feverous_examples(text: &str, input: &Path) -> Result<Vec<Value>, Box<dyn Error>> {
+    let mut examples = Vec::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let value: Value = serde_json::from_str(line)?;
+        if value.get("claim").and_then(Value::as_str).is_some() {
+            examples.push(value);
+        }
+    }
+    if examples.is_empty() {
+        return Err(format!("unsupported FEVEROUS JSONL shape in {}", input.display()).into());
+    }
+    Ok(examples)
+}
+
+fn feverous_example_content(example: &Value) -> String {
+    let claim = example
+        .get("claim")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown-claim");
+    let label = example
+        .get("label")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown-label");
+    let challenge = example
+        .get("challenge")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown-challenge");
+    let evidence_count = example
+        .get("evidence")
+        .and_then(Value::as_array)
+        .map(|evidence| evidence.len())
+        .unwrap_or(0);
+    let evidence_preview = example
+        .get("evidence")
+        .and_then(Value::as_array)
+        .and_then(|evidence| evidence.first())
+        .and_then(|first| first.get("content"))
+        .and_then(Value::as_array)
+        .map(|content| {
+            content
+                .iter()
+                .filter_map(Value::as_str)
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(" | ")
+        })
+        .unwrap_or_else(|| "no-evidence-preview".into());
+    format!(
+        "claim={claim}; label={label}; challenge={challenge}; evidence_count={evidence_count}; evidence_preview={evidence_preview}"
+    )
+}
+
+fn ingest_memory_lab_csv(
+    mut reader: csv::Reader<std::fs::File>,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut engine = ReasoningEngine::open(memory)?;
     let mut aliases = HashMap::new();
     let mut facts = 0usize;
     let mut edges = 0usize;
@@ -297,6 +665,254 @@ pub fn ingest_csv(input: &Path, memory: &Path) -> Result<serde_json::Value, Box<
         "edges_ingested": edges,
         "memory": memory.display().to_string(),
     }))
+}
+
+fn ingest_criteo_uplift_csv(
+    mut reader: csv::Reader<std::fs::File>,
+    headers: &StringRecord,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut engine = ReasoningEngine::open(memory)?;
+    let mut facts = 0usize;
+    let mut edges = 0usize;
+    let mut previous_id: Option<String> = None;
+
+    for record in reader.records() {
+        let record = record?;
+        let content = criteo_record_to_content(headers, &record);
+        let documented_at = Utc
+            .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+            .single()
+            .expect("static benchmark date should be valid");
+        let ingested_id = engine.ingest(
+            content,
+            documented_at,
+            documented_at,
+            None,
+            0.8,
+            FactSource::Receipt,
+        )?;
+        facts += 1;
+        if let Some(prev) = previous_id.take() {
+            engine.add_edge(
+                prev,
+                ingested_id.clone(),
+                EdgeType::Infers,
+                0.6,
+                "criteo-uplift-adapter".to_string(),
+            )?;
+            edges += 1;
+        }
+        previous_id = Some(ingested_id.clone());
+    }
+
+    Ok(json!({
+        "facts_ingested": facts,
+        "edges_ingested": edges,
+        "memory": memory.display().to_string(),
+        "adapter": "criteo-uplift",
+    }))
+}
+
+fn criteo_record_to_content(headers: &StringRecord, record: &StringRecord) -> String {
+    headers
+        .iter()
+        .zip(record.iter())
+        .map(|(header, value)| format!("{header}={value}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn ingest_qa_benchmark_csv(
+    mut reader: csv::Reader<std::fs::File>,
+    headers: &StringRecord,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut engine = ReasoningEngine::open(memory)?;
+    let mut facts = 0usize;
+    let mut edges = 0usize;
+    let mut previous_id: Option<String> = None;
+
+    for record in reader.records() {
+        let record = record?;
+        let content = qa_record_to_content(headers, &record);
+        let documented_at = Utc
+            .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+            .single()
+            .expect("static benchmark date should be valid");
+        let ingested_id = engine.ingest(
+            content,
+            documented_at,
+            documented_at,
+            None,
+            0.8,
+            FactSource::Receipt,
+        )?;
+        facts += 1;
+        if let Some(prev) = previous_id.take() {
+            engine.add_edge(
+                prev,
+                ingested_id.clone(),
+                EdgeType::StructurallySimilar,
+                0.55,
+                "qa-benchmark-adapter".to_string(),
+            )?;
+            edges += 1;
+        }
+        previous_id = Some(ingested_id.clone());
+    }
+
+    Ok(json!({
+        "facts_ingested": facts,
+        "edges_ingested": edges,
+        "memory": memory.display().to_string(),
+        "adapter": "qa-benchmark",
+    }))
+}
+
+fn qa_record_to_content(headers: &StringRecord, record: &StringRecord) -> String {
+    headers
+        .iter()
+        .zip(record.iter())
+        .map(|(header, value)| format!("{header}={value}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn ingest_tkgl_smallpedia_csv(
+    mut reader: csv::Reader<std::fs::File>,
+    headers: &StringRecord,
+    memory: &Path,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut engine = ReasoningEngine::open(memory)?;
+    let mut nodes: HashMap<String, String> = HashMap::new();
+    let mut facts = 0usize;
+    let mut edges = 0usize;
+
+    for record in reader.records() {
+        let record = record?;
+        let ts = csv_field(headers, &record, "ts").unwrap_or("unknown-ts");
+        let head = csv_field(headers, &record, "head").unwrap_or("unknown-head");
+        let tail = csv_field(headers, &record, "tail").unwrap_or("unknown-tail");
+        let relation = csv_field(headers, &record, "relation_type").unwrap_or("unknown-rel");
+        let head_id = ensure_tkg_node(&mut engine, &mut nodes, head, ts, "head")?;
+        let tail_id = ensure_tkg_node(&mut engine, &mut nodes, tail, ts, "tail")?;
+
+        engine.add_edge(
+            head_id,
+            tail_id,
+            EdgeType::Infers,
+            0.6,
+            format!("tkgl-smallpedia:{relation}"),
+        )?;
+        facts += 1;
+        edges += 1;
+    }
+
+    Ok(json!({
+        "facts_ingested": facts,
+        "edges_ingested": edges,
+        "memory": memory.display().to_string(),
+        "adapter": "tkgl-smallpedia",
+    }))
+}
+
+fn ensure_tkg_node(
+    engine: &mut ReasoningEngine,
+    nodes: &mut HashMap<String, String>,
+    entity: &str,
+    ts: &str,
+    role: &str,
+) -> Result<String, Box<dyn Error>> {
+    if let Some(existing) = nodes.get(entity) {
+        return Ok(existing.clone());
+    }
+
+    let documented_at = Utc
+        .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+        .single()
+        .expect("static benchmark date should be valid");
+    let content = format!("entity={entity}; observed_ts={ts}; role={role}");
+    let fact_id = engine.ingest(
+        content,
+        documented_at,
+        documented_at,
+        None,
+        0.8,
+        FactSource::Receipt,
+    )?;
+    nodes.insert(entity.to_string(), fact_id.clone());
+    Ok(fact_id)
+}
+
+fn csv_field<'a>(headers: &StringRecord, record: &'a StringRecord, name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .position(|header| header == name)
+        .and_then(|idx| record.get(idx))
+}
+
+fn timeqa_question_content(question: &Value) -> String {
+    let time_range = question
+        .get(0)
+        .and_then(Value::as_array)
+        .map(|range| {
+            range
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" -> ")
+        })
+        .unwrap_or_else(|| "unknown-time".into());
+    let answers = question
+        .get(1)
+        .and_then(Value::as_array)
+        .map(|answers| {
+            answers
+                .iter()
+                .filter_map(|answer| answer.get("answer").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        })
+        .unwrap_or_else(|| "no-answer".into());
+    format!("time_range={time_range}; answers={answers}")
+}
+
+fn is_memory_lab_headers(headers: &StringRecord) -> bool {
+    headers.iter().any(|h| h == "id")
+        && headers.iter().any(|h| h == "content")
+        && headers.iter().any(|h| h == "documented_at")
+}
+
+fn is_criteo_uplift_headers(headers: &StringRecord) -> bool {
+    headers.iter().any(|h| h == "treatment")
+        && headers.iter().any(|h| h == "conversion")
+        && headers.iter().any(|h| h == "visit")
+        && headers.iter().any(|h| h == "exposure")
+}
+
+fn is_qa_benchmark_headers(headers: &StringRecord) -> bool {
+    headers.iter().any(|h| h == "example_id")
+        && headers.iter().any(|h| h == "problem")
+        && headers.iter().any(|h| h == "answer")
+        && headers.iter().any(|h| h == "answer_type")
+}
+
+fn is_tkgl_smallpedia_headers(headers: &StringRecord) -> bool {
+    headers.iter().any(|h| h == "head")
+        && headers.iter().any(|h| h == "tail")
+        && headers.iter().any(|h| h == "relation_type")
+}
+
+fn is_tkgl_smallpedia_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name.contains("tkgl_smallpedia") || name.contains("tkgl-smallpedia"))
+        .unwrap_or(false)
+}
+
+fn looks_like_feverous_jsonl(text: &str) -> bool {
+    text.contains("\"claim\"") && text.contains("\"evidence\"")
 }
 
 pub fn query_report(
@@ -395,6 +1011,17 @@ fn parse_options(args: &[String]) -> HashMap<String, String> {
         i += 1;
     }
     opts
+}
+
+fn resolve_relative_path(manifest_root: &Path, rel: &str) -> PathBuf {
+    let candidate = manifest_root.join(rel);
+    if candidate.exists() {
+        return candidate;
+    }
+    manifest_root
+        .parent()
+        .map(|parent| parent.join(rel))
+        .unwrap_or(candidate)
 }
 
 fn required_value<'a>(

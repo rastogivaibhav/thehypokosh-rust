@@ -24,7 +24,8 @@ The memory event log is written to:
 docker compose run --rm memory-lab
 ```
 
-This is equivalent to running the lab benchmark with:
+Compose uses an ephemeral `/memory` tmpfs so repeated runs start clean and stay
+repeatable. This is equivalent to running the lab benchmark with:
 
 ```bash
 memory_lab benchmark \
@@ -52,6 +53,10 @@ docker run --rm \
   thehypokosh-memory-lab:local
 ```
 
+This manual form keeps `/memory` on the host, which is useful when you want to
+inspect persisted state between runs. Clear `memory/` first if you want a clean
+reproducible benchmark.
+
 ## Commands
 
 ### Ingest
@@ -78,6 +83,16 @@ cargo run --example memory_lab -- query \
 cargo run --example memory_lab -- benchmark \
   --input data/sample_memory.csv \
   --queries data/sample_queries.json \
+  --memory memory \
+  --reports reports
+```
+
+### FEVEROUS sample
+
+```bash
+cargo run --example memory_lab -- feverous-benchmark \
+  --input tests/fixtures/feverous_sample.jsonl \
+  --queries tests/fixtures/feverous_queries.json \
   --memory memory \
   --reports reports
 ```

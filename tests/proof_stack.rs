@@ -41,6 +41,18 @@ fn proof_stack_manifest_includes_public_dataset_stack() {
         .datasets
         .iter()
         .any(|dataset| dataset.id == "legal-demo"));
+    assert!(manifest
+        .datasets
+        .iter()
+        .any(|dataset| dataset.id == "feverous-local"));
+    assert!(manifest
+        .datasets
+        .iter()
+        .any(|dataset| dataset.id == "timeqa-local"));
+    assert!(manifest
+        .datasets
+        .iter()
+        .any(|dataset| dataset.id == "tkgl-smallpedia-local"));
 
     let legal_demo = manifest
         .datasets
@@ -52,5 +64,95 @@ fn proof_stack_manifest_includes_public_dataset_stack() {
     assert_eq!(
         legal_demo.queries.as_deref(),
         Some("data/sample_queries.json")
+    );
+
+    let feverous = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "feverous")
+        .unwrap();
+    assert_eq!(feverous.status, "ready");
+    assert_eq!(
+        feverous.input.as_deref(),
+        Some("tmp-data/feverous-src/feverous_dev_challenges.jsonl")
+    );
+    assert_eq!(
+        feverous.queries.as_deref(),
+        Some("tests/fixtures/feverous_queries.json")
+    );
+
+    let timeqa = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "timeqa")
+        .unwrap();
+    assert_eq!(timeqa.status, "ready");
+    assert_eq!(
+        timeqa.input.as_deref(),
+        Some("tmp-data/timeqa-src/dataset/dev.hard.json")
+    );
+    assert_eq!(
+        timeqa.queries.as_deref(),
+        Some("tests/fixtures/timeqa_queries.json")
+    );
+
+    let tkgl = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "tkgl-smallpedia")
+        .unwrap();
+    assert_eq!(tkgl.status, "ready");
+    assert_eq!(
+        tkgl.input.as_deref(),
+        Some("tmp-data/tkgl-smallpedia-official/tkgl-smallpedia_edgelist.csv")
+    );
+    assert_eq!(
+        tkgl.queries.as_deref(),
+        Some("tests/fixtures/tkgl_smallpedia_queries.json")
+    );
+
+    let feverous_local = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "feverous-local")
+        .unwrap();
+    assert_eq!(feverous_local.status, "ready");
+    assert_eq!(
+        feverous_local.input.as_deref(),
+        Some("tests/fixtures/feverous_sample.jsonl")
+    );
+    assert_eq!(
+        feverous_local.queries.as_deref(),
+        Some("tests/fixtures/feverous_queries.json")
+    );
+
+    let timeqa_local = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "timeqa-local")
+        .unwrap();
+    assert_eq!(timeqa_local.status, "ready");
+    assert_eq!(
+        timeqa_local.input.as_deref(),
+        Some("tests/fixtures/timeqa_sample.jsonl")
+    );
+    assert_eq!(
+        timeqa_local.queries.as_deref(),
+        Some("tests/fixtures/timeqa_queries.json")
+    );
+
+    let tkgl_local = manifest
+        .datasets
+        .iter()
+        .find(|dataset| dataset.id == "tkgl-smallpedia-local")
+        .unwrap();
+    assert_eq!(tkgl_local.status, "ready");
+    assert_eq!(
+        tkgl_local.input.as_deref(),
+        Some("tests/fixtures/tkgl_smallpedia_sample.csv")
+    );
+    assert_eq!(
+        tkgl_local.queries.as_deref(),
+        Some("tests/fixtures/tkgl_smallpedia_queries.json")
     );
 }

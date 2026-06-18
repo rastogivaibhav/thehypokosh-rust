@@ -14,10 +14,10 @@
       "source_url": "https://tgb.complexdatalab.com/docs/tkg/",
       "license": "Wikidata License",
       "adapter": "tkg-temporal-graph",
-      "status": "planned",
-      "input": null,
-      "queries": null,
-      "notes": "Mount the downloaded TGB tkgl-smallpedia package before running this scenario."
+      "status": "ready",
+      "input": "tmp-data/tkgl-smallpedia-official/tkgl-smallpedia_edgelist.csv",
+      "queries": "tests/fixtures/tkgl_smallpedia_queries.json",
+      "notes": "Uses the locally extracted official TGB tkgl-smallpedia edgelist."
     },
     {
       "id": "timeqa",
@@ -26,10 +26,10 @@
       "source_url": "https://github.com/wenhuchen/Time-Sensitive-QA",
       "license": "BSD-3-Clause",
       "adapter": "temporal-qa",
-      "status": "planned",
-      "input": null,
-      "queries": null,
-      "notes": "Mount the TimeQA data files before running this scenario."
+      "status": "ready",
+      "input": "tmp-data/timeqa-src/dataset/dev.hard.json",
+      "queries": "tests/fixtures/timeqa_queries.json",
+      "notes": "Uses the locally cloned official TimeQA development file."
     },
     {
       "id": "feverous",
@@ -38,10 +38,10 @@
       "source_url": "https://fever.ai/dataset/feverous.html",
       "license": "Official FEVEROUS license page",
       "adapter": "fact-verification",
-      "status": "planned",
-      "input": null,
-      "queries": null,
-      "notes": "Mount FEVEROUS claims and evidence files before running this scenario."
+      "status": "ready",
+      "input": "tmp-data/feverous-src/feverous_dev_challenges.jsonl",
+      "queries": "tests/fixtures/feverous_queries.json",
+      "notes": "Uses the locally downloaded FEVEROUS development sample."
     },
     {
       "id": "legal-demo",
@@ -54,6 +54,42 @@
       "input": "data/sample_memory.csv",
       "queries": "data/sample_queries.json",
       "notes": "Uses the bundled sample legal/temporal corpus as an executable smoke proof."
+    },
+    {
+      "id": "feverous-local",
+      "label": "Local FEVEROUS sample",
+      "role": "contradiction-and-provenance",
+      "source_url": "local:tests/fixtures/feverous_sample.jsonl",
+      "license": "FEVEROUS dataset license",
+      "adapter": "feverous-jsonl",
+      "status": "ready",
+      "input": "tests/fixtures/feverous_sample.jsonl",
+      "queries": "tests/fixtures/feverous_queries.json",
+      "notes": "Uses a small official FEVEROUS development sample to exercise claim and evidence handling."
+    },
+    {
+      "id": "timeqa-local",
+      "label": "Local TimeQA sample",
+      "role": "time-sensitive-question-answering",
+      "source_url": "local:tests/fixtures/timeqa_sample.jsonl",
+      "license": "BSD-3-Clause (upstream repo)",
+      "adapter": "timeqa-json",
+      "status": "ready",
+      "input": "tests/fixtures/timeqa_sample.jsonl",
+      "queries": "tests/fixtures/timeqa_queries.json",
+      "notes": "Uses a small locally cloned TimeQA sample to exercise the JSON/JSONL adapter."
+    },
+    {
+      "id": "tkgl-smallpedia-local",
+      "label": "Local TKGL Smallpedia sample",
+      "role": "primary-temporal-memory",
+      "source_url": "local:tests/fixtures/tkgl_smallpedia_sample.csv",
+      "license": "Wikidata License (upstream TGB)",
+      "adapter": "tkgl-smallpedia-csv",
+      "status": "ready",
+      "input": "tests/fixtures/tkgl_smallpedia_sample.csv",
+      "queries": "tests/fixtures/tkgl_smallpedia_queries.json",
+      "notes": "Uses a small locally extracted tkgl-smallpedia edge list sample."
     }
   ]
 }
