@@ -6,6 +6,10 @@ description = "Temporal causal memory and non-convergent reasoning substrate"
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/rastogivaibhav/thehypokosh-rust"
+rust-version = "1.96"
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lib]
 name = "thehypokosh_core"

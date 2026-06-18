@@ -1,90 +1,101 @@
-# TheHypoKosh Core — Rust Roadmap Scaffold
+# TheHypoKosh Core
 
-This is a Rust-first scaffold for the non-convergent reasoning architecture.
-It is **not another RAG system**. It is a temporal causal memory substrate with
-multi-path reasoning, instability detection, escape, curiosity, analogy,
-abstraction, hypothesis, and epistemic need layers.
+TheHypoKosh Core is a Rust library for temporal causal memory and
+non-convergent reasoning. It preserves time, causality, provenance,
+alternatives, instability signals, curiosity triggers, abstraction candidates,
+hypotheses, and epistemic needs as first-class runtime objects.
+
+It is not a document-centric RAG layer. The central unit is the valid
+temporal-causal path bundle: a set of facts, causal links, provenance, and
+alternative reasoning paths evaluated at a specific time.
 
 ## Doctrine
 
-The system must not optimise for the nearest answer. It must optimise for:
+The system optimizes for:
 
 - causal truth
 - temporal validity
 - preserved alternatives
-- productive escape
+- productive escape from false coherence
 - analogy across domains
 - abstraction creation
 - hypothesis formation
-- epistemic hunger
+- epistemic need tracking
 
-## Phase Map
+## Current Capability Map
 
-| Phase | Layer | Status in scaffold |
-|---|---|---|
-| 1 | TemporalFact / CausalEdge / HyperEdge / EventLog / CausalDAG | Implemented skeleton |
-| 2 | Resonance activation / causal retrieval | Implemented v0.1 |
-| 3 | FiberBundle multi-path preservation | Implemented v0.1 |
-| 4 | LyapunovCritic + pattern lock | Implemented v0.1 |
-| 5 | CorrectiveEscape | Implemented v0.1 |
-| 6 | CuriosityEscape | Implemented trigger model |
-| 7 | AnalogyEngine | Implemented candidate model |
-| 8 | AbstractionEngine | Implemented candidate model |
-| 9 | HypothesisEngine | Implemented candidate model |
-| 10 | NeedEngine | Implemented epistemic need model |
+| Layer | Status |
+|---|---|
+| TemporalFact / CausalEdge / HyperEdge / EventLog / CausalDAG | Implemented |
+| Resonance activation / causal retrieval | Deterministic baseline |
+| FiberBundle multi-path preservation | Implemented |
+| LyapunovCritic and pattern-lock detection | Implemented |
+| CorrectiveEscape | Implemented |
+| CuriosityEscape | Implemented trigger model |
+| AnalogyEngine | Implemented candidate model |
+| AbstractionEngine | Implemented candidate model |
+| HypothesisEngine | Implemented candidate model |
+| NeedEngine | Implemented epistemic need model |
+| Recursive self-healing discovery loop | Implemented |
 
-## Important Design Rule
+## Quick Start
 
-Do not collapse this into ordinary vector search, ordinary RAG, or a generic
-agent framework. The central unit is not the document. The central unit is the
-valid temporal-causal path bundle.
+```rust
+use chrono::Utc;
+use thehypokosh_core::model::{EdgeType, FactSource};
+use thehypokosh_core::ReasoningEngine;
 
-## Suggested workspace layout
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join("thehypokosh-example");
+    let mut engine = ReasoningEngine::open(&root)?;
+    let now = Utc::now();
 
-```text
-thehypokosh-core/       Rust kernel
-thehypokosh-py/         PyO3 bindings later
-thehypokosh-mcp/        MCP server wrapper later
-thehypokosh-cli/        Rust CLI later
-thehypokosh-cartridge/  portable memory cartridge spec later
+    let fact_a = engine.ingest(
+        "apples fall toward earth".into(),
+        now,
+        now,
+        None,
+        0.9,
+        FactSource::User,
+    )?;
+    let fact_b = engine.ingest(
+        "moon follows curved path".into(),
+        now,
+        now,
+        None,
+        0.8,
+        FactSource::User,
+    )?;
+    engine.add_edge(
+        fact_a,
+        fact_b,
+        EdgeType::StructurallySimilar,
+        0.6,
+        "example".into(),
+    )?;
+
+    let result = engine.query("falling orbit", now, 2);
+    println!("{}", result.answer.summary);
+    Ok(())
+}
 ```
-
-## Next build tasks
-
-1. Install Rust locally and run `cargo test`.
-2. Replace v0.1 resonance with real DCT/FFT banding.
-3. Add snapshot serialization and recovery.
-4. Add MCP tool wrapper: `reasoning_query`, `reasoning_ingest`, `reasoning_critique`, `reasoning_explore`.
-5. Add property tests for temporal validity and contradiction handling.
-6. Add benchmark suite for graph size: 1k, 10k, 100k facts.
-7. Add abstraction promotion rules: candidate abstraction → tested abstraction → reusable reasoning primitive.
-
-
-## 2026-06-07 Enhancement Pack
-
-Added after AGI suitability review:
-
-- `AGI_SUITABILITY_ASSESSMENT.md` — honest assessment of what this is and is not.
-- `PHASE_11_TO_15_RESEARCH_ROADMAP.md` — model formation, experiments, structural analogy, memory governance, epistemic autonomy.
-- `review/DEMIS_HASSABIS_REVIEW_NOTE.md` — a review note the author can send manually.
-- `runtime/non_convergence.rs` — guardrail against premature certainty and answer collapse.
-- `evaluation/discovery_score.rs` — early scoring model for novelty/support/abstraction potential.
-
-The system should remain disciplined around the core doctrine: preserve temporal truth, preserve alternatives, escape false coherence, and build better models of reality instead of merely finding nearest answers.
-
-## Recursive Self-Healing Discovery Loop
-
-This version includes `src/self_loop/`, which adds a recursive improvement layer:
-
-```text
-self-observe → self-critique → self-heal → self-discover → update self-model → repeat
-```
-
-Use `ReasoningEngine::recursive_query(...)` for non-convergent reasoning. It returns the final query result, the updated `SelfModel`, and iteration-by-iteration traces showing diagnosis notes, heal proposals, and discovery questions.
-
-See `docs/RECURSIVE_SELF_HEALING_DISCOVERY_LOOP.md`.
 
 ## Distribution
 
-The release packaging workflow is documented in `docs/DISTRIBUTION.md` and
-implemented by `scripts/package-release.ps1`.
+Release packaging is documented in [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)
+and implemented by [scripts/package-release.ps1](scripts/package-release.ps1).
+
+The release gate is documented in [docs/GA_READINESS.md](docs/GA_READINESS.md)
+and automated in GitHub Actions.
+
+## Release Discipline
+
+- Format with `cargo fmt -- --check`.
+- Lint with `cargo clippy --all-targets --all-features -- -D warnings`.
+- Test with `cargo test --quiet`.
+- Verify package metadata with `cargo publish --dry-run`.
+- Build a verifiable zip bundle with `scripts/package-release.ps1`.
+- Run dependency audits before promoting a release.
+
+See [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) and
+[SECURITY.md](SECURITY.md) for release and security expectations.

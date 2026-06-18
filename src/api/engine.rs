@@ -13,34 +13,63 @@ use crate::self_loop::{
 };
 use crate::storage::CausalDAG;
 
+/// Result returned by [`ReasoningEngine::query`].
+///
+/// The result intentionally keeps more than an answer string. It exposes the
+/// preserved path bundle, stability analysis, corrective escape signal,
+/// curiosity trigger, epistemic needs, and synthesized answer so callers can
+/// inspect why a response was or was not considered stable.
 #[derive(Debug, Clone)]
 pub struct QueryResult {
+    /// Preserved candidate facts and causal paths used during reasoning.
     pub bundle: FiberBundle,
+    /// Stability and pattern-lock analysis for the active bundle.
     pub stability: StabilityResult,
+    /// Whether corrective escape enriched the bundle with additional paths.
     pub corrective_escape_triggered: bool,
+    /// Human-readable non-convergence decision from the runtime guard.
     pub non_convergence_decision: String,
+    /// Optional curiosity trigger when the bundle needs exploration.
     pub curiosity_trigger: Option<CuriosityTrigger>,
+    /// Epistemic needs derived from instability, contradiction, or weak paths.
     pub epistemic_needs: Vec<EpistemicNeed>,
+    /// Synthesized answer with verdict, provenance, and supporting facts.
     pub answer: ReasonedAnswer,
 }
 
+/// Synthesized answer plus the evidence needed to audit it.
 #[derive(Debug, Clone)]
 pub struct ReasonedAnswer {
+    /// Answer confidence category.
     pub verdict: AnswerVerdict,
+    /// Human-readable summary.
     pub summary: String,
+    /// Provenance strings for facts and non-observed paths used in reasoning.
     pub provenance: Vec<String>,
+    /// Contradiction notes that remained visible during answer synthesis.
     pub contradictions: Vec<String>,
+    /// Fact identifiers that supported the synthesized answer.
     pub supporting_facts: Vec<FactId>,
 }
 
+/// Verdict assigned to a synthesized answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnswerVerdict {
+    /// Evidence is stable enough to provide a supported answer.
     Supported,
+    /// Evidence is useful but still not fully converged.
     Tentative,
+    /// The engine should not answer without more evidence.
     InsufficientEvidence,
 }
 
+/// Temporal causal memory and non-convergent reasoning engine.
+///
+/// `ReasoningEngine` owns the local causal DAG and coordinates retrieval,
+/// bundle construction, stability criticism, corrective escape, epistemic need
+/// derivation, and answer synthesis.
 pub struct ReasoningEngine {
+    /// Local temporal-causal graph and event log.
     pub dag: CausalDAG,
     retriever: CausalRetrieval,
     critic: LyapunovCritic,
@@ -48,6 +77,7 @@ pub struct ReasoningEngine {
 }
 
 impl ReasoningEngine {
+    /// Opens or creates an engine rooted at a local storage directory.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         Ok(Self {
             dag: CausalDAG::open(root)?,
@@ -57,6 +87,11 @@ impl ReasoningEngine {
         })
     }
 
+    /// Ingests a temporal fact and returns its generated fact id.
+    ///
+    /// `documented_at` records when the source documented the claim.
+    /// `valid_from` and `valid_until` describe when the claim is true in the
+    /// modeled world. `valid_until` is exclusive.
     pub fn ingest(
         &mut self,
         content: String,
@@ -82,6 +117,7 @@ impl ReasoningEngine {
         Ok(id)
     }
 
+    /// Adds an observed causal edge between two facts and returns the edge id.
     pub fn add_edge(
         &mut self,
         source_id: String,
@@ -124,6 +160,10 @@ impl ReasoningEngine {
         RecursiveDiscoveryLoop::run(self, self_model, query, at, depth, config)
     }
 
+    /// Queries the engine at a specific time and reasoning depth.
+    ///
+    /// This path preserves alternatives and instability signals instead of
+    /// collapsing directly to a single answer.
     pub fn query(&self, query: &str, at: DateTime<Utc>, depth: usize) -> QueryResult {
         let candidates = self.retriever.retrieve(&self.dag, query, at, depth);
         let mut bundle = FiberBundle::build(&self.dag, &candidates, at, depth);

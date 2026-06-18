@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Verify Windows Distribution
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust components
+        shell: pwsh
+        run: |
+          rustup component add rustfmt clippy
+
+      - name: Format
+        shell: pwsh
+        run: cargo fmt -- --check
+
+      - name: Clippy
+        shell: pwsh
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Test
+        shell: pwsh
+        run: cargo test --quiet
+
+      - name: Cargo publish dry run
+        shell: pwsh
+        run: cargo publish --dry-run
+
+      - name: Build release bundle
+        shell: pwsh
+        run: .\scripts\package-release.ps1
+
+      - name: Verify release bundle
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path .\Cargo.toml -Pattern '^version\s*=\s*"(.*)"$').Matches.Groups[1].Value
+          $zip = ".\dist\artifacts\thehypokosh-core-$version.zip"
+          $sha = ".\dist\artifacts\thehypokosh-core-$version.zip.sha256"
+          if (-not (Test-Path $zip)) {
+            throw "release zip missing"
+          }
+          if (-not (Test-Path $sha)) {
+            throw "release zip checksum missing"
+          }
+
+  supply-chain:
+    name: Supply Chain Policy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install audit tools
+        run: |
+          cargo install cargo-audit --locked
+          cargo install cargo-deny --locked
+
+      - name: Dependency audit
+        run: cargo audit
+
+      - name: Dependency policy
+        run: cargo deny check
