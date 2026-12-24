@@ -1,0 +1,42 @@
+name: Harness Foundry Customer Zero
+on:
+  push:
+    branches: [harness-foundry/orca-mvp]
+    paths:
+      - 'harness-foundry/**'
+      - '.github/workflows/harness-foundry-mvp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate and test profiles
+        run: |
+          python3 harness-foundry/generate.py --selftest
+          python3 harness-foundry/generate.py --out generated
+      - name: Build separate binaries and verify embedded specs
+        run: |
+          set -euo pipefail
+          rustup update stable
+          mkdir -p dist
+          for project in generated/*; do
+            name="$(basename "$project")"
+            cargo +stable build --release --manifest-path "$project/Cargo.toml"
+            "$project/target/release/$name" --describe > "$project/actual.json"
+            python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2]))' "$project/spec.json" "$project/actual.json"
+            mkdir -p "dist/$name/src"
+            cp "$project/target/release/$name" "$project/Cargo.toml" "$project/Cargo.lock" "$project/spec.json" "$project/README.md" "dist/$name/"
+            cp "$project/src/main.rs" "dist/$name/src/"
+          done
+          sha256sum dist/*/rasvai-* > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internal-orca-mvp
+          path: dist/
+          if-no-files-found: error
