@@ -102,44 +102,68 @@ jobs:
 
   live-customer-zero:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/live-target
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_BUILD_JOBS: '2'
+      FOUNDRY_PROVIDER: ollama
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Design two harnesses using a real model (synthetic briefs only)
-        id: design
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - name: Start local model server and download Qwen (no API key)
         run: |
           set -euo pipefail
           mkdir -p live-evidence
-          if [ -z "$OPENAI_API_KEY" ]; then
-            echo 'SKIPPED_NO_KEY: live design and runtime not verified' | tee live-evidence/status.txt
-            echo 'ready=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          python3 harness-foundry/live_demo.py design --out live-generated | tee live-evidence/design.txt
-          echo 'ready=true' >> "$GITHUB_OUTPUT"
-      - name: Compile model-designed projects without provider credentials
-        if: steps.design.outputs.ready == 'true'
+          echo LIVE_PENDING > live-evidence/status.txt
+          docker run -d --name foundry-ollama -p 127.0.0.1:11434:11434 \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_CONTEXT_LENGTH=4096 \
+            -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_KEEP_ALIVE=0 \
+            ollama/ollama:0.13.5
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version > live-evidence/ollama-version.json; then break; fi
+            sleep 2
+          done
+          test -s live-evidence/ollama-version.json
+          docker exec foundry-ollama ollama pull qwen2.5:7b-instruct
+          docker exec foundry-ollama ollama list | tee live-evidence/model-list.txt
+          docker image inspect ollama/ollama:0.13.5 --format '{{json .RepoDigests}}' > live-evidence/image-digest.json
+      - name: Design two harnesses using local Qwen (synthetic briefs only)
         run: |
           set -euo pipefail
+          python3 harness-foundry/live_demo.py design --out live-generated | tee live-evidence/design.txt
+          docker stop foundry-ollama
+      - name: Compile model-designed projects
+        run: |
+          set -euo pipefail
+          mkdir -p live-dist
           for project in live-generated/*; do
+            name="$(basename "$project")"
             cargo +stable generate-lockfile --manifest-path "$project/Cargo.toml"
             cargo +stable build --locked --manifest-path "$project/Cargo.toml"
+            mkdir -p "live-dist/$name/src"
+            cp "$CARGO_TARGET_DIR/debug/$name" "$project/Cargo.toml" "$project/Cargo.lock" "$project/spec.json" "$project/README.md" "live-dist/$name/"
+            cp "$project/src/main.rs" "live-dist/$name/src/"
           done
-      - name: Run live capability acceptance on isolated synthetic fixture
-        if: steps.design.outputs.ready == 'true'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          (cd live-dist && sha256sum */rasvai-* > SHA256SUMS)
+      - name: Execute both generated applications against real local model
         run: |
           set -euo pipefail
+          docker start foundry-ollama
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
           python3 harness-foundry/live_demo.py run --out live-generated --target "$CARGO_TARGET_DIR" | tee live-evidence/runtime.txt
           echo LIVE_PASS > live-evidence/status.txt
+      - name: Collect diagnostics and remove model container
+        if: always()
+        run: |
+          mkdir -p live-evidence
+          docker logs foundry-ollama > live-evidence/ollama-server.log 2>&1 || true
+          docker rm -f foundry-ollama || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -148,3 +172,8 @@ jobs:
             live-evidence/
             live-generated/
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-model-designed-harnesses
+          path: live-dist/
+          if-no-files-found: error
