@@ -99,3 +99,52 @@ jobs:
           name: internal-orca-mvp
           path: dist/
           if-no-files-found: error
+
+  live-customer-zero:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/live-target
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Design two harnesses using a real model (synthetic briefs only)
+        id: design
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p live-evidence
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo 'SKIPPED_NO_KEY: live design and runtime not verified' | tee live-evidence/status.txt
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 harness-foundry/live_demo.py design --out live-generated | tee live-evidence/design.txt
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Compile model-designed projects without provider credentials
+        if: steps.design.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          for project in live-generated/*; do
+            cargo +stable generate-lockfile --manifest-path "$project/Cargo.toml"
+            cargo +stable build --locked --manifest-path "$project/Cargo.toml"
+          done
+      - name: Run live capability acceptance on isolated synthetic fixture
+        if: steps.design.outputs.ready == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 harness-foundry/live_demo.py run --out live-generated --target "$CARGO_TARGET_DIR" | tee live-evidence/runtime.txt
+          echo LIVE_PASS > live-evidence/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-customer-zero-evidence
+          path: |
+            live-evidence/
+            live-generated/
+          if-no-files-found: warn
