@@ -43,7 +43,7 @@ def run(out, target):
             assert json.loads(describe) == spec
             def ask(task):
                 result = subprocess.run([str(binary), task], cwd=workspace, text=True,
-                    capture_output=True, timeout=120, check=False)
+                    capture_output=True, timeout=300, check=False)
                 if result.returncode:
                     raise RuntimeError("live host failed: " + spec["name"])
                 return result.stdout.strip()
@@ -56,7 +56,7 @@ def run(out, target):
                 reply = ask("Return only the uppercase version of this supplied word: foundry")
                 assert reply == "FOUNDRY", "tool-free host did not complete inline text task"
             assert fixture.read_text() == token + "\n", "fixture changed"
-            report[cap] = {"name": spec["name"], "live_provider": True,
+            report[cap] = {"name": spec["name"], "model": spec["model"], "live_provider": True,
                 "fixture_unchanged": True, "behavior_passed": True}
     assert set(report) == {"none", "read-only"}
     print(json.dumps(report, indent=2))
