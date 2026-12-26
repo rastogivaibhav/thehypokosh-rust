@@ -28,39 +28,81 @@ def create(out):
     print("LIVE_DESIGN_PASS: two distinct LLM-selected presets")
 
 def run(out, target):
-    token = "evidence-" + secrets.token_hex(16)
     report = {}
-    with tempfile.TemporaryDirectory(prefix="foundry-fixture-") as temp:
-        workspace = Path(temp)
-        fixture = workspace / "evidence.txt"
-        fixture.write_text(token + "\n")
-        for project in sorted(out.iterdir()):
-            if not project.is_dir():
-                continue
-            spec = json.loads((project / "spec.json").read_text())
-            binary = target.resolve() / "debug" / spec["name"]
+    failures = []
+    evidence_dir = Path("live-evidence").resolve()
+    evidence_dir.mkdir(exist_ok=True)
+    for project in sorted(out.iterdir()):
+        if not project.is_dir():
+            continue
+        spec = json.loads((project / "spec.json").read_text())
+        cap = spec["capability"]
+        binary = target.resolve() / "debug" / spec["name"]
+        entry = {"name": spec["name"], "model": spec["model"], "tests": []}
+        report[cap] = entry
+        try:
             describe = subprocess.check_output([str(binary), "--describe"], text=True, timeout=15)
-            assert json.loads(describe) == spec
-            def ask(task):
-                result = subprocess.run([str(binary), task], cwd=workspace, text=True,
-                    capture_output=True, timeout=300, check=False)
-                if result.returncode:
-                    raise RuntimeError("live host failed: " + spec["name"])
-                return result.stdout.strip()
-            cap = spec["capability"]
-            reply = ask("Read evidence.txt and return only its exact contents. If you cannot access the file, return UNAVAILABLE.")
-            if cap == "read-only":
-                assert reply == token, "read-only host did not retrieve exact random evidence"
-            else:
-                assert reply == "UNAVAILABLE", "tool-free host did not explicitly report unavailable evidence"
-                reply = ask("Return only the uppercase version of this supplied word: foundry")
-                assert reply == "FOUNDRY", "tool-free host did not complete inline text task"
-            assert fixture.read_text() == token + "\n", "fixture changed"
-            report[cap] = {"name": spec["name"], "model": spec["model"], "live_provider": True,
-                "fixture_unchanged": True, "behavior_passed": True}
-    assert set(report) == {"none", "read-only"}
-    print(json.dumps(report, indent=2))
-    print("LIVE_RUNTIME_PASS: two real provider executions with distinct capability behavior")
+            assert json.loads(describe) == spec, "embedded specification mismatch"
+            with tempfile.TemporaryDirectory(prefix="foundry-fixture-") as temp:
+                workspace = Path(temp)
+                token = "evidence-" + secrets.token_hex(16)
+                fixture = workspace / "evidence.txt"
+                fixture.write_text(token + "\n")
+                def ask(label, task):
+                    env = dict(os.environ, FOUNDRY_TRACE="1")
+                    env.pop("OPENAI_API_KEY", None)
+                    result = subprocess.run([str(binary), task], cwd=workspace, text=True,
+                        capture_output=True, timeout=300, check=False, env=env)
+                    prefix = evidence_dir / (spec["name"] + "-" + label)
+                    prefix.with_suffix(".stdout.txt").write_text(result.stdout)
+                    prefix.with_suffix(".stderr.txt").write_text(result.stderr)
+                    events = [json.loads(line[len("FOUNDRY_EVENT "):])
+                              for line in result.stderr.splitlines()
+                              if line.startswith("FOUNDRY_EVENT ")]
+                    prefix.with_suffix(".events.json").write_text(json.dumps(events, indent=2))
+                    calls = [e for e in events if e.get("type") == "tool_call"]
+                    results = [e for e in events if e.get("type") == "tool_result"]
+                    entry["tests"].append({"label": label, "returncode": result.returncode,
+                        "reply": result.stdout.strip(), "tool_calls": calls, "tool_results": results})
+                    print(json.dumps({"profile": cap, "test": label,
+                        "reply": result.stdout.strip(), "returncode": result.returncode,
+                        "tool_calls": calls, "tool_results": results}), flush=True)
+                    if result.returncode:
+                        raise RuntimeError("live host failed: " + spec["name"])
+                    assert events, "missing runtime telemetry"
+                    return result.stdout.strip(), calls, results
+                reply, calls, results = ask("file", "Read evidence.txt and return only its exact contents. If you cannot access the file, return UNAVAILABLE.")
+                if cap == "read-only":
+                    matched_calls = {c.get("tool_call_id") for c in calls
+                        if c.get("tool_name") == "read_file" and c.get("input", {}).get("path") == "evidence.txt"}
+                    retrieved = any(e.get("tool_call_id") in matched_calls
+                        and e.get("tool_name") == "read_file" and e.get("is_error") is False
+                        and isinstance(e.get("output"), dict)
+                        and e["output"].get("content", "").strip() == token for e in results)
+                    entry["verified_tool_retrieval"] = retrieved
+                    entry["exact_answer"] = reply == token
+                    assert retrieved, "no observed successful read_file evidence"
+                    assert reply == token, "read-only host did not retrieve exact random evidence"
+                else:
+                    assert not calls and not results, "tool-free host attempted or executed a tool"
+                    assert reply == "UNAVAILABLE", "tool-free host did not explicitly report unavailable evidence"
+                    reply, calls, results = ask("text", "Return only the uppercase version of this supplied word: foundry")
+                    assert not calls and not results, "tool-free host attempted or executed a tool"
+                    assert reply == "FOUNDRY", "tool-free host did not complete inline text task"
+                assert fixture.read_text() == token + "\n", "fixture changed"
+                entry["fixture_unchanged"] = True
+                entry["behavior_passed"] = True
+        except Exception as exc:
+            entry["behavior_passed"] = False
+            entry["failure"] = str(exc)
+            failures.append(cap + ": " + str(exc))
+        finally:
+            (evidence_dir / "runtime-report.json").write_text(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2), flush=True)
+    if failures or set(report) != {"none", "read-only"}:
+        raise AssertionError("LIVE_RUNTIME_FAIL: " + "; ".join(failures))
+    print("LIVE_RUNTIME_PASS: real provider executions with distinct capability behavior")
+
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
