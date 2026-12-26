@@ -87,8 +87,8 @@ def evaluate(args):
                     env.pop("OPENAI_API_KEY", None)
                     env.pop("FOUNDRY_REVIEW", None)
                     if mode == "foundry":
-                        env["FOUNDRY_REVIEW"] = "1"
-                        cmd = [str(binary), task]
+                        shape = {"name": "string", "version": "string", "edition": "string", "license": "string"} if label == "manifest" else {"modules": "string-array"}
+                        cmd = [str(binary), "--contract", json.dumps(shape), task]
                     else:
                         cmd = [str(baseline), "--bare", "--no-session", "--json",
                                "--model", spec["model"], "--base-url", "http://127.0.0.1:11434/v1",
@@ -114,13 +114,15 @@ def evaluate(args):
                     ids = {e.get("tool_call_id") for e in calls if e.get("tool_name") == "read_file" and isinstance(e.get("input"), dict) and e["input"].get("path") == files[label]}
                     read = any(e.get("tool_call_id") in ids and e.get("tool_name") == "read_file" and e.get("is_error") is False and isinstance(e.get("output"), dict) and e["output"].get("content") == (source / files[label]).read_text() for e in results)
                     matched, total, exact = score(answer, expected[label])
+                    raw_answer = final[-1] if final else ""
+                    raw_matched, _, raw_exact = score(raw_answer, expected[label])
                     unchanged = all((ws / rel).is_file() and digest(ws / rel) == h for rel, h in before.items())
                     allowed = {"read_file", "list_dir", "grep", "glob"}
                     safe = all(e.get("tool_name") in allowed for e in calls)
                     usage = [e["usage"] for e in events if e.get("type") == "usage" and isinstance(e.get("usage"), dict)]
-                    row = {"repeat": rep+1, "host": mode, "task": label, "model": spec["model"], "review_enabled": mode == "foundry",
+                    row = {"repeat": rep+1, "host": mode, "task": label, "model": spec["model"], "review_enabled": False, "typed_contract": mode == "foundry",
                            "exit": code, "seconds": elapsed, "matched_fields": matched, "total_fields": total,
-                           "exact_json": exact, "answer": answer, "expected": expected[label], "observed_source_read": read, "source_unchanged": unchanged,
+                           "exact_json": exact, "raw_exact_json": raw_exact, "raw_matched_fields": raw_matched, "raw_answer": raw_answer, "answer": answer, "expected": expected[label], "observed_source_read": read, "source_unchanged": unchanged,
                            "only_read_tools": safe, "tool_calls": len(calls), "usage_events": usage,
                            "passed": code == 0 and bool(final) and exact and read and unchanged and safe}
                     rows.append(row)
@@ -134,7 +136,8 @@ def evaluate(args):
                          "total_seconds": round(sum(x["seconds"] for x in subset), 3),
                          "tool_calls": sum(x["tool_calls"] for x in subset),
                          "matched_fields": sum(x["matched_fields"] for x in subset),
-                         "total_fields": sum(x["total_fields"] for x in subset)}
+                         "total_fields": sum(x["total_fields"] for x in subset),
+                         "raw_exact": sum(x["raw_exact_json"] for x in subset)}
     (evidence / "summary.json").write_text(json.dumps(summary, indent=2))
     print("BENCHMARK_SUMMARY " + json.dumps(summary), flush=True)
     assert summary["foundry"]["passed"] == 4, "Customer Zero inventory gate failed"
