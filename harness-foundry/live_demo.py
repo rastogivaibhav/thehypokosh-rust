@@ -50,7 +50,8 @@ def run(out, target):
                 fixture.write_text(token + "\n")
                 def ask(label, task):
                     env = dict(os.environ, FOUNDRY_TRACE="1")
-                    env.pop("OPENAI_API_KEY", None)
+                    if spec["model"].startswith("qwen"):
+                        env.pop("OPENAI_API_KEY", None)
                     result = subprocess.run([str(binary), task], cwd=workspace, text=True,
                         capture_output=True, timeout=300, check=False, env=env)
                     prefix = evidence_dir / (spec["name"] + "-" + label)
@@ -69,7 +70,7 @@ def run(out, target):
                         "tool_calls": calls, "tool_results": results}), flush=True)
                     if result.returncode:
                         raise RuntimeError("live host failed: " + spec["name"])
-                    assert events, "missing runtime telemetry"
+                    assert any(e.get("type") == "result" for e in events), "missing successful run lifecycle event"
                     return result.stdout.strip(), calls, results
                 reply, calls, results = ask("file", "Read evidence.txt and return only its exact contents. If you cannot access the file, return UNAVAILABLE.")
                 if cap == "read-only":
