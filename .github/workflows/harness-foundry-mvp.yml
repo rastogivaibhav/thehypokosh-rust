@@ -24,6 +24,7 @@ jobs:
           set -euo pipefail
           python3 harness-foundry/generate.py --selftest
           python3 harness-foundry/designer_test.py
+          python3 harness-foundry/scope_test.py
           python3 harness-foundry/generate.py --out generated
       - uses: actions/upload-artifact@v4
         with:
@@ -306,6 +307,7 @@ jobs:
       - name: Test HTTP design, approval, local compilation and delivery
         run: |
           set -euo pipefail
+          python3 harness-foundry/scope_test.py --live 2>&1 | tee designer-evidence/scope-regression.log
           python3 harness-foundry/designer_test.py --live --compile 2>&1 | tee designer-evidence/test.log
       - name: Cleanup and capture diagnostics
         if: always()
