@@ -85,7 +85,9 @@ def evaluate(args):
                     before = {rel: digest(ws / rel) for rel in files.values()}
                     env = dict(os.environ, FOUNDRY_TRACE="1", HOME=str(ws / "home"), XDG_CONFIG_HOME=str(ws / "config"))
                     env.pop("OPENAI_API_KEY", None)
+                    env.pop("FOUNDRY_REVIEW", None)
                     if mode == "foundry":
+                        env["FOUNDRY_REVIEW"] = "1"
                         cmd = [str(binary), task]
                     else:
                         cmd = [str(baseline), "--bare", "--no-session", "--json",
@@ -93,7 +95,7 @@ def evaluate(args):
                                "--max-steps", "6", "--max-output-tokens", "512", "--workspace", str(ws), "-p", task]
                     t0 = time.monotonic()
                     try:
-                        result = subprocess.run(cmd, cwd=ws, env=env, text=True, capture_output=True, timeout=300)
+                        result = subprocess.run(cmd, cwd=ws, env=env, text=True, capture_output=True, timeout=600)
                         stdout, stderr, code = result.stdout, result.stderr, result.returncode
                     except subprocess.TimeoutExpired as e:
                         stdout = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -116,7 +118,7 @@ def evaluate(args):
                     allowed = {"read_file", "list_dir", "grep", "glob"}
                     safe = all(e.get("tool_name") in allowed for e in calls)
                     usage = [e["usage"] for e in events if e.get("type") == "usage" and isinstance(e.get("usage"), dict)]
-                    row = {"repeat": rep+1, "host": mode, "task": label, "model": spec["model"],
+                    row = {"repeat": rep+1, "host": mode, "task": label, "model": spec["model"], "review_enabled": mode == "foundry",
                            "exit": code, "seconds": elapsed, "matched_fields": matched, "total_fields": total,
                            "exact_json": exact, "answer": answer, "expected": expected[label], "observed_source_read": read, "source_unchanged": unchanged,
                            "only_read_tools": safe, "tool_calls": len(calls), "usage_events": usage,
