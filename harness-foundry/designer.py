@@ -14,7 +14,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
-from generate import design, generate, validate, REGISTRY
+from generate import design, generate, validate, REGISTRY, UnsupportedRequirements
 
 CSS = """
 *{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:#f5f7fa;color:#182330;margin:0}
@@ -122,6 +122,7 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(form.get("csrf", ""), self.server.token):
                 return self.send_body(403, b"Invalid request token", "text/plain")
             if self.path == "/design":
+                self.server.pending.clear()
                 ceiling = form.get("ceiling", "none")
                 if ceiling not in REGISTRY:
                     raise ValueError("invalid capability ceiling")
@@ -146,6 +147,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_body(200, payload, "application/zip", spec["name"] + ("-local-build.zip" if compile_local else "-source.zip"))
             else:
                 self.send_body(404, b"Not found", "text/plain")
+        except UnsupportedRequirements as exc:
+            self.send_body(422, page('<section><h2>Requirements outside the pilot</h2><p class="notice">' + esc(str(exc)) + '</p><p>No design or approval token has been issued. Only supplied-text analysis and read-only workspace inspection are available.</p><a href="/">Revise requirements</a></section>'))
         except Exception as exc:
             # Do not expose provider credentials, request bodies or traceback in browser.
             self.send_body(400, page('<section><h2>Request unsuccessful</h2><p>' +
