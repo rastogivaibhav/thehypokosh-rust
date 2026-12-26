@@ -72,6 +72,7 @@ const SYSTEM: &str = @SYSTEM@;
 const TASK: &str = @TASK@;
 const MODEL: &str = @MODEL@;
 const TOOL_GUIDANCE: &str = @GUIDANCE@;
+const OUTPUT_GUIDANCE: &str = "When the user requests an exact literal or JSON-only answer, output only the requested value. No introductory sentences, labels, Markdown fences, backticks, or trailing explanation. This output contract takes precedence over stylistic instructions.";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -90,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let harness = Harness::builder().workspace(std::env::current_dir()?).build()?;
     let trace = matches!(std::env::var("FOUNDRY_TRACE").as_deref(), Ok("1"));
-    let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
+    let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE, OUTPUT_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
     let mut request = RunRequest::new(task).deadline(std::time::Duration::from_secs(270));
     if trace {
         request = request.on_event(|event| {
