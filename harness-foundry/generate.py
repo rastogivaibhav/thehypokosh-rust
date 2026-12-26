@@ -59,17 +59,19 @@ edition = "2021"
 [dependencies]
 orca-harness-sdk = {{ git = "https://github.com/okikorg/orca-harness", tag = "{SDK}" }}
 tokio = {{ version = "1", features = ["macros", "rt-multi-thread"] }}
+serde_json = "1"
 
 [workspace]
 ''')
     metadata = json.dumps({**spec, "sdk": SDK, "tool_preset": REGISTRY[spec["capability"]]}, sort_keys=True, indent=2, ensure_ascii=False)
     (dest / "spec.json").write_text(metadata + "\n")
-    source = '''use orca_harness_sdk::{Harness, Limits, OpenAiModel, ToolPreset};
+    source = '''use orca_harness_sdk::{Harness, HarnessEvent, Limits, OpenAiModel, RunRequest, ToolPreset};
 
 const DESCRIPTION: &str = @DESCRIPTION@;
 const SYSTEM: &str = @SYSTEM@;
 const TASK: &str = @TASK@;
 const MODEL: &str = @MODEL@;
+const TOOL_GUIDANCE: &str = @GUIDANCE@;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -87,17 +89,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         model.api_key(std::env::var("OPENAI_API_KEY")?)
     };
     let harness = Harness::builder().workspace(std::env::current_dir()?).build()?;
-    let agent = harness.agent(model).system_prompt(SYSTEM).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).build()?;
+    let trace = std::env::var("FOUNDRY_TRACE").as_deref() == Ok("1");
+    let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
+    let mut request = RunRequest::new(task).deadline(std::time::Duration::from_secs(270));
+    if trace {
+        request = request.on_event(|event| {
+            // Explicit diagnostic mode only; tool payloads may contain workspace data.
+            if matches!(&event, HarnessEvent::ToolCall { .. } | HarnessEvent::ToolResult { .. } | HarnessEvent::ToolStarted { .. } | HarnessEvent::ToolFinished { .. } | HarnessEvent::Usage { .. }) {
+                if let Ok(line) = serde_json::to_string(&event) {
+                    eprintln!("FOUNDRY_EVENT {}", line);
+                }
+            }
+        });
+    }
     let session = agent.new_session().ephemeral().open()?;
-    let result = session.run(task).await?;
+    let result = session.run(request).await?;
     println!("{}", result.text);
     Ok(())
 }
 '''
-    replacements = {"DESCRIPTION": metadata, "SYSTEM": spec["prompt"], "TASK": spec["task"], "MODEL": spec["model"]}
+    guidance = ("When a task requires evidence from a named workspace file, call read_file with its workspace-relative path and use the actual returned content. Do not invent file contents. Follow requested answer formats." if spec["capability"] == "read-only" else "You have no file tools. Do not claim to have inspected a workspace file. Follow requested answer formats using only the supplied text.")
+    replacements = {"DESCRIPTION": metadata, "SYSTEM": spec["prompt"], "TASK": spec["task"], "MODEL": spec["model"], "GUIDANCE": guidance}
     source = re.sub(r"@([A-Z]+)@", lambda m: REGISTRY[spec["capability"]] if m.group(1) == "PRESET" else ruststr(replacements[m.group(1)]), source)
     (dest / "src/main.rs").write_text(source)
-    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
+    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. FOUNDRY_TRACE=1 emits tool events including payloads to stderr; enable only with synthetic or approved inputs. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
     return dest
 
 def selftest():
