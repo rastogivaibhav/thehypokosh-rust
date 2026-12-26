@@ -100,6 +100,107 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  customer-zero-repo-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [generator, build, live-customer-zero]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/benchmark-target
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_BUILD_JOBS: '2'
+      FOUNDRY_PROVIDER: ollama
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: okikorg/orca-harness
+          ref: orcacode-v0.7.0
+          path: upstream-orca
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f883cbf5f54f31289bfb6253f95c9c35bfab9cea
+          path: benchmark-source
+          persist-credentials: false
+      - name: Build unmodified Orcacode baseline
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark-evidence
+          cargo +stable build --locked --manifest-path upstream-orca/Cargo.toml -p orcacode 2>&1 | tee benchmark-evidence/baseline-build.log
+          "$CARGO_TARGET_DIR/debug/orcacode" --version | tee benchmark-evidence/baseline-version.txt
+          git -C upstream-orca rev-parse HEAD > benchmark-evidence/upstream-revision.txt
+      - name: Start local Qwen model
+        run: |
+          set -euo pipefail
+          docker run -d --name bench-ollama -p 127.0.0.1:11434:11434 \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_CONTEXT_LENGTH=4096 \
+            -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_KEEP_ALIVE=0 ollama/ollama:0.13.5
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version > benchmark-evidence/ollama-version.json; then break; fi
+            sleep 2
+          done
+          test -s benchmark-evidence/ollama-version.json
+          docker exec bench-ollama ollama pull qwen2.5:7b-instruct
+          docker exec bench-ollama ollama list | tee benchmark-evidence/model-list.txt
+          docker image inspect ollama/ollama:0.13.5 --format '{{json .RepoDigests}}' > benchmark-evidence/image-digest.json
+      - name: Generate real repository reviewer from natural language
+        run: |
+          set -euo pipefail
+          python3 harness-foundry/repo_benchmark.py design --out benchmark-generated
+          docker stop bench-ollama
+      - name: Compile customer-specific reviewer
+        run: |
+          set -euo pipefail
+          for project in benchmark-generated/*; do
+            cargo +stable generate-lockfile --manifest-path "$project/Cargo.toml"
+            cargo +stable build --locked --manifest-path "$project/Cargo.toml"
+          done
+      - name: Execute counterbalanced repository inventory benchmark
+        run: |
+          set -euo pipefail
+          docker start bench-ollama
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+          python3 harness-foundry/repo_benchmark.py run --out benchmark-generated \
+            --target "$CARGO_TARGET_DIR" --baseline "$CARGO_TARGET_DIR/debug/orcacode" \
+            --snapshot benchmark-source --evidence benchmark-evidence \
+            --source-commit "$(git -C benchmark-source rev-parse HEAD)" | tee benchmark-evidence/run.txt
+      - name: Package verified reviewer
+        run: |
+          set -euo pipefail
+          mkdir -p customer-zero-dist
+          for project in benchmark-generated/*; do
+            name="$(basename "$project")"
+            mkdir -p "customer-zero-dist/$name/src"
+            cp "$CARGO_TARGET_DIR/debug/$name" "$project/Cargo.toml" "$project/Cargo.lock" "$project/spec.json" "$project/README.md" "customer-zero-dist/$name/"
+            cp "$project/src/main.rs" "customer-zero-dist/$name/src/"
+          done
+          (cd customer-zero-dist && sha256sum */rasvai-* > SHA256SUMS)
+      - name: Cleanup and diagnostics
+        if: always()
+        run: |
+          mkdir -p benchmark-evidence
+          docker logs bench-ollama > benchmark-evidence/ollama.log 2>&1 || true
+          docker rm -f bench-ollama || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: customer-zero-repo-benchmark-evidence
+          path: |
+            benchmark-evidence/
+            benchmark-generated/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-zero-repo-reviewer
+          path: customer-zero-dist/
+          if-no-files-found: error
+
   live-customer-zero:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
