@@ -74,14 +74,75 @@ const MODEL: &str = @MODEL@;
 const TOOL_GUIDANCE: &str = @GUIDANCE@;
 const OUTPUT_GUIDANCE: &str = "When the user requests an exact literal or JSON-only answer, output only the requested value. No introductory sentences, labels, Markdown fences, backticks, or trailing explanation. This output contract takes precedence over stylistic instructions.";
 
+
+/// Explicit caller-supplied shape, never an expected answer.
+/// Only lossless normalization is allowed; invalid values fail closed.
+fn apply_contract(raw: &str, contract: &serde_json::Value) -> Result<String, String> {
+    use serde_json::Value;
+    let shape = contract.as_object().ok_or("contract must be an object")?;
+    if shape.is_empty() || shape.len() > 32 || shape.values().any(|v| !matches!(v.as_str(), Some("string" | "string-array"))) {
+        return Err("contract must contain 1-32 string or string-array fields".into());
+    }
+    let raw = raw.trim();
+    let body = if raw.starts_with("\\x60\\x60\\x60json\\n") && raw.ends_with("\\n\\x60\\x60\\x60") {
+        &raw[8..raw.len()-4]
+    } else if raw.starts_with("\\x60\\x60\\x60\\n") && raw.ends_with("\\n\\x60\\x60\\x60") {
+        &raw[4..raw.len()-4]
+    } else { raw };
+    let parsed: Value = serde_json::from_str(body).map_err(|_| "response is not valid JSON")?;
+    let value = if parsed.is_array() && shape.len() == 1 && shape.values().next().and_then(Value::as_str) == Some("string-array") {
+        let mut obj = serde_json::Map::new();
+        obj.insert(shape.keys().next().unwrap().clone(), parsed);
+        Value::Object(obj)
+    } else { parsed };
+    let object = value.as_object().ok_or("response must be an object")?;
+    if object.len() != shape.len() { return Err("wrong number of response fields".into()); }
+    for (key, kind) in shape {
+        let field = object.get(key).ok_or("missing required field")?;
+        let valid = match kind.as_str() {
+            Some("string") => field.is_string(),
+            Some("string-array") => field.as_array().map(|a| a.iter().all(Value::is_string)).unwrap_or(false),
+            _ => false
+        };
+        if !valid { return Err("wrong response field type".into()); }
+    }
+    serde_json::to_string(&value).map_err(|e| e.to_string())
+}
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+    use serde_json::json;
+    #[test] fn shape_only_projection() {
+        assert_eq!(apply_contract(r#"["a","b"]"#, &json!({"modules":"string-array"})).unwrap(), r#"{"modules":["a","b"]}"#);
+        assert_eq!(apply_contract(r#"["wrong"]"#, &json!({"modules":"string-array"})).unwrap(), r#"{"modules":["wrong"]}"#);
+        assert!(apply_contract(r#"{"data":{"modules":["a"]}}"#, &json!({"modules":"string-array"})).is_err());
+        assert!(apply_contract(r#"{"modules":[1]}"#, &json!({"modules":"string-array"})).is_err());
+        assert!(apply_contract(r#"{"name":"x","extra":"y"}"#, &json!({"name":"string"})).is_err());
+        assert!(apply_contract(r#"{"name":"x"}"#, &json!({"name":"invented"})).is_err());
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let arg = args.next();
+    let mut arg = args.next();
+    let mut contract = None;
+    if arg.as_deref() == Some("--contract") {
+        let shape = args.next().ok_or("missing output contract")?;
+        contract = Some(serde_json::from_str::<serde_json::Value>(&shape)?);
+        arg = Some(args.next().ok_or("missing task")?);
+    }
+    if arg.as_deref() == Some("--uppercase") && contract.is_none() {
+        let value = args.next().ok_or("missing text")?;
+        if args.next().is_some() { return Err("unexpected argument".into()); }
+        println!("{}", value.to_uppercase());
+        return Ok(());
+    }
     if arg.as_deref() == Some("--describe") {
         println!("{}", DESCRIPTION);
         return Ok(());
     }
+    if args.next().is_some() { return Err("unexpected argument".into()); }
     let task = arg.as_deref().unwrap_or(TASK);
     let model = OpenAiModel::new(MODEL).max_tokens(512).temperature(0.0);
     let model = if MODEL == "qwen2.5:7b-instruct" {
@@ -109,13 +170,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let session = agent.new_session().ephemeral().open()?;
     let initial = session.run(make_request(task)).await?;
-    if review {
+    let raw = if review {
         // Review the real prior conversation, without supplying expected answers.
         // Both phases share the same registered tools; maximum 3+3 model invocations.
         let revised = session.run(make_request("Review your preceding answer against the original user request and actual tool evidence in this conversation. Check every requested field or enumerated item against the source, including omissions and exact spelling and order. Correct errors and output the complete final answer only, using exactly the original requested format. Do not add commentary or markdown unless requested.")).await?;
-        println!("{}", revised.text);
+        revised.text
     } else {
-        println!("{}", initial.text);
+        initial.text
+    };
+    if let Some(shape) = contract {
+        let output = apply_contract(&raw, &shape).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        if trace {
+            eprintln!("FOUNDRY_CONTRACT {}", serde_json::json!({"raw": raw, "output": output, "shape": shape}));
+        }
+        println!("{}", output);
+    } else {
+        println!("{}", raw);
     }
     Ok(())
 }
@@ -124,7 +194,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     replacements = {"DESCRIPTION": metadata, "SYSTEM": spec["prompt"], "TASK": spec["task"], "MODEL": spec["model"], "GUIDANCE": guidance}
     source = re.sub(r"@([A-Z]+)@", lambda m: REGISTRY[spec["capability"]] if m.group(1) == "PRESET" else ruststr(replacements[m.group(1)]), source)
     (dest / "src/main.rs").write_text(source)
-    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. FOUNDRY_REVIEW=1 enables an optional second evidence-review turn (3+3 model steps). FOUNDRY_TRACE=1 emits tool events including payloads to stderr; enable only with synthetic or approved inputs. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
+    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. --contract accepts an explicit JSON object mapping field names to string or string-array; rejects invalid shapes, can wrap a bare array for a single array field, never corrects factual values. --uppercase TEXT is deterministic local processing, not AI or a tool. FOUNDRY_REVIEW=1 enables an optional second evidence-review turn (3+3 model steps). FOUNDRY_TRACE=1 emits tool events including payloads to stderr; enable only with synthetic or approved inputs. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
     return dest
 
 def selftest():
