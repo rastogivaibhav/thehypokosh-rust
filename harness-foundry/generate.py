@@ -91,21 +91,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let harness = Harness::builder().workspace(std::env::current_dir()?).build()?;
     let trace = matches!(std::env::var("FOUNDRY_TRACE").as_deref(), Ok("1"));
-    let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE, OUTPUT_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
-    let mut request = RunRequest::new(task).deadline(std::time::Duration::from_secs(270));
-    if trace {
-        request = request.on_event(|event| {
-            // Explicit diagnostic mode only; tool payloads may contain workspace data.
-            if matches!(&event, HarnessEvent::ToolCall { .. } | HarnessEvent::ToolResult { .. } | HarnessEvent::ToolStarted { .. } | HarnessEvent::ToolFinished { .. } | HarnessEvent::Usage { .. } | HarnessEvent::AgentStart | HarnessEvent::Result { .. } | HarnessEvent::Error { .. }) {
-                if let Ok(line) = serde_json::to_string(&event) {
-                    eprintln!("FOUNDRY_EVENT {}", line);
+    let review = matches!(std::env::var("FOUNDRY_REVIEW").as_deref(), Ok("1"));
+    let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE, OUTPUT_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: if review { 3 } else { 6 }, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
+    let make_request = |prompt: &str| {
+        let mut request = RunRequest::new(prompt).deadline(std::time::Duration::from_secs(270));
+        if trace {
+            request = request.on_event(|event| {
+                // Explicit diagnostic mode only; tool payloads may contain workspace data.
+                if matches!(&event, HarnessEvent::ToolCall { .. } | HarnessEvent::ToolResult { .. } | HarnessEvent::ToolStarted { .. } | HarnessEvent::ToolFinished { .. } | HarnessEvent::Usage { .. } | HarnessEvent::AgentStart | HarnessEvent::Result { .. } | HarnessEvent::Error { .. }) {
+                    if let Ok(line) = serde_json::to_string(&event) {
+                        eprintln!("FOUNDRY_EVENT {}", line);
+                    }
                 }
-            }
-        });
-    }
+            });
+        }
+        request
+    };
     let session = agent.new_session().ephemeral().open()?;
-    let result = session.run(request).await?;
-    println!("{}", result.text);
+    let initial = session.run(make_request(task)).await?;
+    if review {
+        // Review the real prior conversation, without supplying expected answers.
+        // Both phases share the same registered tools; maximum 3+3 model invocations.
+        let revised = session.run(make_request("Review your preceding answer against the original user request and actual tool evidence in this conversation. Check every requested field or enumerated item against the source, including omissions and exact spelling and order. Correct errors and output the complete final answer only, using exactly the original requested format. Do not add commentary or markdown unless requested.")).await?;
+        println!("{}", revised.text);
+    } else {
+        println!("{}", initial.text);
+    }
     Ok(())
 }
 '''
@@ -113,7 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     replacements = {"DESCRIPTION": metadata, "SYSTEM": spec["prompt"], "TASK": spec["task"], "MODEL": spec["model"], "GUIDANCE": guidance}
     source = re.sub(r"@([A-Z]+)@", lambda m: REGISTRY[spec["capability"]] if m.group(1) == "PRESET" else ruststr(replacements[m.group(1)]), source)
     (dest / "src/main.rs").write_text(source)
-    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. FOUNDRY_TRACE=1 emits tool events including payloads to stderr; enable only with synthetic or approved inputs. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
+    (dest / "README.md").write_text("# " + spec["name"] + "\n\nGenerated Orca host. Build: cargo build --release. Run from a non-sensitive workspace. gpt-4o-mini requires OPENAI_API_KEY; qwen2.5:7b-instruct requires local Ollama on 127.0.0.1:11434. --describe does not call a model. FOUNDRY_REVIEW=1 enables an optional second evidence-review turn (3+3 model steps). FOUNDRY_TRACE=1 emits tool events including payloads to stderr; enable only with synthetic or approved inputs. The selected tool preset is not an OS sandbox. Only use trusted, non-sensitive test inputs. Retain upstream Apache-2.0 license and notices before distributing binaries.\n")
     return dest
 
 def selftest():
