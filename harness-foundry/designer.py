@@ -8,6 +8,7 @@ import io
 import json
 import os
 import secrets
+import subprocess
 import tempfile
 import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -33,16 +34,38 @@ def page(body):
         """</style><main><header><div class="brand">RASVAI / HARNESS FOUNDRY</div><h1>Build your own AI harness.</h1><p>Describe the work. Review the proposed permissions. Own the generated source.</p><small>v0.1 candidate · local customer pilot · two supported capability profiles</small></header>""" +
         body + """<footer>Source generation is not runtime qualification. Read-only tools are not an OS sandbox. Use only non-sensitive test data.</footer></main></html>""").encode()
 
-def source_archive(spec, ceiling):
+def source_archive(spec, ceiling, compile_local=False):
     validate(spec, ceiling)
     with tempfile.TemporaryDirectory(prefix="foundry-export-") as tmp:
         root = generate(spec, Path(tmp), ceiling)
+        binary = None
+        status = "Generated source only. Not compiled or qualified for this customer. Review dependency licenses and run acceptance tests before distribution.\n"
+        if compile_local:
+            env = {k: v for k, v in os.environ.items() if k in {
+                "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "SystemRoot",
+                "RUSTUP_HOME", "CARGO_HOME", "TEMP", "TMP", "TMPDIR", "LANG"}}
+            target = Path(tmp) / "target"
+            env["CARGO_TARGET_DIR"] = str(target)
+            def cargo(*args):
+                subprocess.run(["cargo", *args, "--manifest-path", str(root / "Cargo.toml")],
+                    cwd=root, env=env, capture_output=True, check=True, timeout=600)
+            cargo("generate-lockfile")
+            cargo("test", "--locked")
+            cargo("build", "--locked")
+            binary = target / "debug" / (spec["name"] + (".exe" if os.name == "nt" else ""))
+            result = subprocess.check_output([str(binary), "--describe"], cwd=root, env=env, timeout=15, text=True)
+            if json.loads(result) != json.loads((root / "spec.json").read_text()):
+                raise RuntimeError("embedded manifest mismatch")
+            status = "Local debug build, generated contract unit tests and embedded manifest check passed. Customer task runtime, redistribution and production security have not been qualified.\n"
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
             for p in sorted(root.rglob("*")):
                 if p.is_file():
                     z.write(p, root.name + "/" + str(p.relative_to(root)))
-            z.writestr(root.name + "/DELIVERY_STATUS.txt", "Generated source only. Not compiled or qualified for this customer. Review dependency licenses and run acceptance tests before distribution.\n")
+            if binary:
+                z.write(binary, root.name + "/bin/" + binary.name)
+                z.writestr(root.name + "/SHA256SUMS", hashlib.sha256(binary.read_bytes()).hexdigest() + "  bin/" + binary.name + "\n")
+            z.writestr(root.name + "/DELIVERY_STATUS.txt", status)
         return out.getvalue()
 
 class Designer(HTTPServer):
@@ -112,14 +135,15 @@ class Handler(BaseHTTPRequestHandler):
                     '</p><pre>' + esc(json.dumps(spec, indent=2, ensure_ascii=False)) +
                     '</pre><p class="notice">This is a proposed design. It has not been compiled or runtime-tested.</p><form method="post" action="/export">' +
                     self.hidden() + '<input type="hidden" name="approval" value="' + esc(approval) +
-                    '"><label><input type="checkbox" name="approved" value="yes" required>I approve these instructions and tool permissions.</label><button>Generate source package</button></form><p><a href="/">Start again</a></p></section>'))
+                    '"><label><input type="checkbox" name="approved" value="yes" required>I approve these instructions and tool permissions.</label><label><input type="checkbox" name="compile" value="yes">Also compile and smoke-test locally (requires Rust, network for dependencies and local disk space).</label><button>Generate package</button></form><p><a href="/">Start again</a></p></section>'))
             elif self.path == "/export":
                 approval = form.get("approval", "")
                 if form.get("approved") != "yes" or approval not in self.server.pending:
                     return self.send_body(403, b"Explicit approval required", "text/plain")
                 spec, ceiling = self.server.pending.pop(approval)
-                payload = source_archive(spec, ceiling)
-                self.send_body(200, payload, "application/zip", spec["name"] + "-source.zip")
+                compile_local = form.get("compile") == "yes"
+                payload = source_archive(spec, ceiling, compile_local)
+                self.send_body(200, payload, "application/zip", spec["name"] + ("-local-build.zip" if compile_local else "-source.zip"))
             else:
                 self.send_body(404, b"Not found", "text/plain")
         except Exception as exc:
