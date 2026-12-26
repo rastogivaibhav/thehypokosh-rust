@@ -89,13 +89,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         model.api_key(std::env::var("OPENAI_API_KEY")?)
     };
     let harness = Harness::builder().workspace(std::env::current_dir()?).build()?;
-    let trace = std::env::var("FOUNDRY_TRACE").as_deref() == Ok("1");
+    let trace = matches!(std::env::var("FOUNDRY_TRACE").as_deref(), Ok("1"));
     let agent = harness.agent(model).system_prompt(format!("{}\\n\\n{}", SYSTEM, TOOL_GUIDANCE)).tools(ToolPreset::@PRESET@).limits(Limits { max_steps: 6, max_parallel_tools: 2, ..Limits::default() }).events(trace).usage(trace).build()?;
     let mut request = RunRequest::new(task).deadline(std::time::Duration::from_secs(270));
     if trace {
         request = request.on_event(|event| {
             // Explicit diagnostic mode only; tool payloads may contain workspace data.
-            if matches!(&event, HarnessEvent::ToolCall { .. } | HarnessEvent::ToolResult { .. } | HarnessEvent::ToolStarted { .. } | HarnessEvent::ToolFinished { .. } | HarnessEvent::Usage { .. }) {
+            if matches!(&event, HarnessEvent::ToolCall { .. } | HarnessEvent::ToolResult { .. } | HarnessEvent::ToolStarted { .. } | HarnessEvent::ToolFinished { .. } | HarnessEvent::Usage { .. } | HarnessEvent::AgentStart | HarnessEvent::Result { .. } | HarnessEvent::Error { .. }) {
                 if let Ok(line) = serde_json::to_string(&event) {
                     eprintln!("FOUNDRY_EVENT {}", line);
                 }
