@@ -1,0 +1,58 @@
+name: Harness Foundry independent evaluation
+on:
+  push:
+    branches: [harness-foundry/evaluation-v0.1]
+    paths:
+      - 'evaluation/foundry/**'
+      - '.github/workflows/harness-foundry-evaluation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: harness-foundry-independent-evaluation
+  cancel-in-progress: false
+jobs:
+  independent-evaluators:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FOUNDRY_PROVIDER: ollama
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start isolated local model and record model identity
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-evidence
+          docker run -d --name foundry-eval-ollama -p 127.0.0.1:11434:11434 \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_CONTEXT_LENGTH=8192 \
+            -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_KEEP_ALIVE=5m ollama/ollama:0.13.5
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version > evaluation-evidence/ollama-version.json; then break; fi
+            sleep 2
+          done
+          test -s evaluation-evidence/ollama-version.json
+          docker exec foundry-eval-ollama ollama pull qwen2.5:7b-instruct
+          docker exec foundry-eval-ollama ollama list | tee evaluation-evidence/model-list.txt
+          docker image inspect ollama/ollama:0.13.5 --format '{{json .RepoDigests}}' > evaluation-evidence/image-digest.json
+      - name: Execute independent probes and five real inference evaluator sessions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 evaluation/foundry/multi_eval.py --out evaluation-evidence | tee evaluation-evidence/run.log
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p evaluation-evidence
+          docker logs foundry-eval-ollama > evaluation-evidence/ollama.log 2>&1 || true
+          docker rm -f foundry-eval-ollama || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-proposition-evaluation
+          path: evaluation-evidence/
+          if-no-files-found: error
