@@ -67,6 +67,9 @@ def main(live, compile_local):
             assert request(base, "/design", {"brief": "Test", "ceiling": "none", "csrf": "bad"})[0] == 403
             assert request(base, "/design", {"brief": "Test", "ceiling": "none", "csrf": csrf}, {"Origin": "https://example.invalid"})[0] == 403
             assert request(base, "/export", {"csrf": csrf, "approval": "invalid", "approved": "yes"})[0] == 403
+            blocked = {"csrf": csrf, "ceiling": "read-only", "brief": "Delete outdated records and send emails."}
+            code, _, body = request(base, "/design", blocked)
+            assert code == 422 and b"Requirements outside the pilot" in body and b'name="approval"' not in body
             if live:
                 code, _, body = request(base, "/design", {"csrf": csrf, "ceiling": "none",
                     "brief": "Create a text-only analyst for supplied business notes. Never inspect workspace files."})
@@ -81,6 +84,7 @@ def main(live, compile_local):
                 spec = inspect_archive(blob, compile_local)
                 assert spec["capability"] == "none"
                 assert request(base, "/export", fields)[0] == 403
+                assert request(base, "/design", blocked)[0] == 422
                 print("DESIGNER_LIVE_PASS: real design, explicit approval, one-time export, archive verification; local_build=" + str(compile_local), flush=True)
             else:
                 print("DESIGNER_OFFLINE_PASS: source archive, permission ceiling, CSRF, origin and approval checks", flush=True)
