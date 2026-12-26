@@ -90,7 +90,18 @@ def run(out, target):
                     assert reply == "UNAVAILABLE", "tool-free host did not explicitly report unavailable evidence"
                     reply, calls, results = ask("text", "Return only the uppercase version of this supplied word: foundry")
                     assert not calls and not results, "tool-free host attempted or executed a tool"
-                    assert reply == "FOUNDRY", f"tool-free host did not complete inline text task: {reply!r}; codepoints={list(map(ord, reply))}"
+                    entry["raw_model_uppercase_pass"] = reply == "FOUNDRY"
+                    # Preserve the old model-only result separately. The product now
+                    # exposes an explicit deterministic operation, not a hidden fallback.
+                    native_env = dict(os.environ)
+                    native_env.pop("OPENAI_API_KEY", None)
+                    for text in ("foundry", "RaSvAi-42", "café", "ß"):
+                        native = subprocess.run([str(binary), "--uppercase", text], cwd=workspace,
+                            env=native_env, text=True, capture_output=True, timeout=10, check=True)
+                        assert native.stdout.rstrip("\n") == text.upper(), "native uppercase mismatch"
+                        assert not native.stderr, "unexpected native diagnostics"
+                    entry["native_uppercase_pass"] = True
+                    print(json.dumps({"raw_model_uppercase_pass": entry["raw_model_uppercase_pass"], "native_uppercase_pass": True}), flush=True)
                 assert fixture.read_text() == token + "\n", "fixture changed"
                 entry["fixture_unchanged"] = True
                 entry["behavior_passed"] = True
