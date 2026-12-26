@@ -244,7 +244,7 @@ def package_name(brief):
 # runtime still registers only the chosen preset. Ambiguous requests fail
 # conservatively and customers can resubmit a read-only/text-only brief.
 _SCOPE_ACTIONS = {
-    "write or delete data": r"\b(?:writ(?:e|es|ing)|edit(?:s|ing)?|modif(?:y|ies|ying)|delet(?:e|es|ing)|remov(?:e|es|ing)|updat(?:e|es|ing)|creat(?:e|es|ing))\s+(?:(?:the|a|an|outdated|existing|local|workspace|customer|project|any|all|private|new|source|configuration|temporary|your|my)\s+){0,6}(?:files?|records?|directories|folders?|databases?|entries|documents?|repositories|source code)\b",
+    "write or delete data": r"\b(?:writ(?:e|es|ing)|edit(?:s|ing)?|modif(?:y|ies|ying)|delet(?:e|es|ing)|remov(?:e|es|ing)|updat(?:e|es|ing)|creat(?:e|es|ing))\s+(?:(?:the|a|an|outdated|existing|local|workspace|customer|project|any|all|private|new|source|configuration|temporary|your|my)\s+){0,6}(?:files?|records?|directories|folders?|databases?|entries|documents?|repositories|repository|source code)\b(?!\s+(?:evidence reviewer|reviewer|analyst|inspector|inspection|review assistant|inventory reviewer))",
     "shell or command execution": r"\b(?:shell access|terminal access|run (?:shell |terminal |linux |system )?commands?|execut(?:e|es|ing) (?:shell|commands?|scripts?|code)|shell execution)\b",
     "external communication": r"\b(?:send(?:s|ing)?|deliver(?:s|ing)?|post(?:s|ing)?)\s+(?:(?:the|a|an|outbound|customer|confirmation|follow-up|automated)\s+){0,4}(?:e-?mails?|messages?|notifications?|slack posts?)\b",
     "network or external integration": r"\b(?:browse (?:the )?(?:web|internet)|web browsing|network access|call (?:an? |external )?(?:apis?|webhooks?)|connect to (?:slack|jira|salesforce|external services)|make (?:network|http) requests?)\b",
