@@ -50,6 +50,7 @@ def run(out, target):
                 fixture.write_text(token + "\n")
                 def ask(label, task):
                     env = dict(os.environ, FOUNDRY_TRACE="1")
+                    env.pop("FOUNDRY_REVIEW", None)
                     if spec["model"].startswith("qwen"):
                         env.pop("OPENAI_API_KEY", None)
                     result = subprocess.run([str(binary), task], cwd=workspace, text=True,
@@ -89,7 +90,7 @@ def run(out, target):
                     assert reply == "UNAVAILABLE", "tool-free host did not explicitly report unavailable evidence"
                     reply, calls, results = ask("text", "Return only the uppercase version of this supplied word: foundry")
                     assert not calls and not results, "tool-free host attempted or executed a tool"
-                    assert reply == "FOUNDRY", "tool-free host did not complete inline text task"
+                    assert reply == "FOUNDRY", f"tool-free host did not complete inline text task: {reply!r}; codepoints={list(map(ord, reply))}"
                 assert fixture.read_text() == token + "\n", "fixture changed"
                 entry["fixture_unchanged"] = True
                 entry["behavior_passed"] = True
