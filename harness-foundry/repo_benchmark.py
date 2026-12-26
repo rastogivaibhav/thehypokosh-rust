@@ -118,7 +118,7 @@ def evaluate(args):
                     usage = [e["usage"] for e in events if e.get("type") == "usage" and isinstance(e.get("usage"), dict)]
                     row = {"repeat": rep+1, "host": mode, "task": label, "model": spec["model"],
                            "exit": code, "seconds": elapsed, "matched_fields": matched, "total_fields": total,
-                           "exact_json": exact, "observed_source_read": read, "source_unchanged": unchanged,
+                           "exact_json": exact, "answer": answer, "expected": expected[label], "observed_source_read": read, "source_unchanged": unchanged,
                            "only_read_tools": safe, "tool_calls": len(calls), "usage_events": usage,
                            "passed": code == 0 and bool(final) and exact and read and unchanged and safe}
                     rows.append(row)
