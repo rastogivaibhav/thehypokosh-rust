@@ -103,7 +103,7 @@ jobs:
   customer-zero-repo-benchmark:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    needs: [generator, build, live-customer-zero]
+    needs: [generator, build]
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/benchmark-target
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
